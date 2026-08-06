@@ -1,0 +1,121 @@
+data:
+  source: csv
+  start: "2016-01-01"
+  end: null
+  csv_dir: data/prices
+  fundamentals_file: data/fundamentals/fundamentals.csv
+  fundamentals_date_column: Date
+  fundamentals_ticker_column: Ticker
+  fundamentals_announce_date_column: AnnounceDate
+  fundamentals_lag_days: 1
+  metadata_file: data/metadata/a_share_sample_metadata.csv
+  daily_status_file: null
+  allow_missing_prices: false
+
+universe:
+  file: data/universes/csi300_sample.csv
+  symbol_column: symbol
+  tickers: []
+  max_symbols: null
+  pit_file: null
+  pit_format: auto
+  pit_date_column: Date
+  pit_start_column: StartDate
+  pit_end_column: EndDate
+
+strategy:
+  benchmark: 000300.SH
+  rebalance: monthly
+  top_n: 20
+  weighting: equal
+  turnover_buffer: 0.00
+  max_turnover: null
+  min_price: 2.0
+  min_history_days: 252
+  min_amount_percentile: 0.20
+  max_weight: 0.08
+  commission_bps: 3.0
+  stamp_duty_bps: 5.0
+  limit_up_pct: 0.10
+  limit_down_pct: 0.10
+  limit_pct_by_board:
+    STAR: 0.20
+    ChiNext: 0.20
+    BSE: 0.30
+  limit_pct_effective_dates:
+    STAR: "2019-07-22"
+    ChiNext: "2020-08-24"
+    BSE: "2021-11-15"
+  limit_buffer: 0.003
+  exclude_symbols:
+    - 000300.SH
+
+factor_weights:
+  mom_12_1: 0.20
+  mom_3_1: 0.18
+  trend_120: 0.15
+  trend_250: 0.10
+  low_vol_60: 0.14
+  short_reversal_20: 0.10
+  liquidity_amount: 0.08
+  turnover_cooldown: 0.05
+
+market_overlay:
+  enabled: true
+  benchmark_ma_window: 250
+  bull_exposure: 1.00
+  bear_exposure: 0.35
+  min_exposure: 0.00
+  max_exposure: 1.00
+  index_vol_z_window: 252
+  high_index_vol_z: 1.50
+  high_index_vol_multiplier: 0.75
+  northbound_z_window: 120
+  weak_northbound_z: -1.00
+  weak_northbound_multiplier: 0.90
+  margin_z_window: 120
+  overheated_margin_z: 1.50
+  overheated_margin_multiplier: 0.90
+
+portfolio_constraints:
+  enabled: true
+  industry_max_weight: 0.30
+  industry_active_weight_limit: null
+  board_max_weight: 0.60
+  board_active_weight_limit: null
+  style_exposure_limits: {}
+  relax_if_short: false
+
+indicators:
+  northbound_flow_csv: data/indicators/northbound_flow.csv
+  margin_balance_csv: data/indicators/margin_balance.csv
+
+attribution:
+  benchmark_weights_file: null
+  benchmark_fallback: equal_weight_eligible
+  benchmark_lag_days: 1
+  benchmark_normalize: true
+  benchmark_fill_method: none
+
+research_audit:
+  thresholds:
+    price_coverage_warn: 0.95
+    price_coverage_fail: 0.90
+    daily_status_symbol_overlap_warn: 0.95
+    daily_status_symbol_overlap_fail: 0.80
+    fundamentals_missing_announce_warn: 0.01
+    fundamentals_missing_announce_fail: 0.05
+    fundamentals_symbol_overlap_warn: 0.95
+    fundamentals_symbol_overlap_fail: 0.80
+    factor_coverage_avg_warn: 0.80
+    factor_coverage_avg_fail: 0.60
+    factor_coverage_min_warn: 0.60
+    factor_coverage_min_fail: 0.40
+    unstable_factor_high_risk_score: 3
+    max_high_risk_unstable_factors: 0
+    min_latest_eligible_names: null
+    min_average_eligible_names: null
+    min_latest_scored_names: null
+
+output:
+  dir: outputs/latest

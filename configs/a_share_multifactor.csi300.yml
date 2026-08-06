@@ -1,0 +1,42 @@
+extends: a_share_multifactor.example.yml
+
+data:
+  source: csv
+  csv_dir: data/prices
+  metadata_file: data/metadata/a_share_metadata.csv
+  daily_status_file: null
+  allow_missing_prices: false
+
+universe:
+  file: data/universes/csi300_current.csv
+  symbol_column: symbol
+  tickers: []
+  max_symbols: null
+  pit_file: null
+  pit_format: auto
+  pit_date_column: Date
+  pit_start_column: StartDate
+  pit_end_column: EndDate
+
+strategy:
+  benchmark: 000300.SH
+  top_n: 30
+  weighting: optimized
+  turnover_buffer: 0.15
+  max_turnover: 0.40
+  max_weight: 0.05
+
+portfolio_constraints:
+  enabled: true
+  industry_max_weight: 0.25
+  industry_active_weight_limit: 0.12
+  board_max_weight: 0.80
+  board_active_weight_limit: null
+  style_exposure_limits:
+    mom_12_1: 0.75
+    low_vol_60: 0.75
+    liquidity_amount: 0.75
+  relax_if_short: false
+
+output:
+  dir: outputs/latest_csi300

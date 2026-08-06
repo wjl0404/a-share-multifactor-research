@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+data/prices/
+data/indicators/*.csv
+data/fundamentals/*.csv
+!data/fundamentals/*sample.csv
+data/status/daily_status.csv
+outputs/

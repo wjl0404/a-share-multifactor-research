@@ -1,0 +1,23 @@
+extends: a_share_multifactor.example.yml
+
+strategy:
+  weighting: optimized
+  turnover_buffer: 0.15
+  max_turnover: 0.40
+  top_n: 20
+  max_weight: 0.08
+
+portfolio_constraints:
+  enabled: true
+  industry_max_weight: 0.30
+  industry_active_weight_limit: 0.15
+  board_max_weight: 0.60
+  board_active_weight_limit: null
+  style_exposure_limits:
+    mom_12_1: 0.80
+    low_vol_60: 0.80
+    liquidity_amount: 0.80
+  relax_if_short: false
+
+output:
+  dir: outputs/latest_optimized

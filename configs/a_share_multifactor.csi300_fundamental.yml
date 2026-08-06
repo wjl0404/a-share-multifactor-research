@@ -1,0 +1,29 @@
+extends: a_share_multifactor.csi300.yml
+
+data:
+  fundamentals_file: data/fundamentals/fundamentals.csv
+  fundamentals_date_column: Date
+  fundamentals_ticker_column: Ticker
+  fundamentals_announce_date_column: AnnounceDate
+  fundamentals_lag_days: 1
+
+factor_weights:
+  mom_12_1: 0.15
+  mom_3_1: 0.12
+  trend_120: 0.10
+  trend_250: 0.07
+  low_vol_60: 0.10
+  short_reversal_20: 0.06
+  liquidity_amount: 0.05
+  turnover_cooldown: 0.03
+  roe_ttm: 0.07
+  gross_margin_ttm: 0.05
+  earnings_yield: 0.06
+  bp: 0.04
+  revenue_growth: 0.03
+  net_profit_growth: 0.03
+  asset_growth: -0.04
+  debt_to_assets: -0.03
+
+output:
+  dir: outputs/latest_csi300_fundamental
