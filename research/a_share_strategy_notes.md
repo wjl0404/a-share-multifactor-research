@@ -20,6 +20,10 @@
 - 执行失败：如果次日涨停、跌停或停牌导致无法按目标权重买卖，回测保留原仓位并记录受阻换手。
 - 组合构建：默认保留等权基线；优化版使用线性权重分配器，在约束内优先持有因子分数更高的股票，并可用 `turnover_buffer` 给已有持仓一点留任优势，用 `max_turnover` 控制每次再平衡的单边目标换手预算，用 `industry_active_weight_limit` / `board_active_weight_limit` 控制相对参考暴露的超配幅度。配置 `attribution.benchmark_weights_file` 后，行业/板块 active cap 会优先参考真实基准权重；未配置时使用候选池等权分布作为 fallback。`style_exposure_limits` 控制组合相对候选池均值的风格暴露偏离。
 
+## 2026-08-07 synthetic smoke 迭代
+
+默认优化示例从 `top_n=20`、单票上限 8%、行业上限 30% 调整为 `top_n=10`、单票上限 10%、行业上限 40%。本轮依据是 synthetic 审计显示示例股票池最新可投/可打分股票只有 16 只，`top_n=20` 会让 smoke audit 在 `latest eligible names` 和 `latest scored names` 上失败；缩小目标持仓后更适合作为小池流程验证配置。真实沪深 300 模板 `configs/a_share_multifactor.csi300.yml` 仍保留 `top_n=30`。
+
 ## 初始因子
 
 价格量能类：

@@ -15,7 +15,7 @@
 ## 目录
 
 - `configs/a_share_multifactor.example.yml`：示例策略配置。
-- `configs/a_share_multifactor.optimized.yml`：使用权重优化器的示例配置。
+- `configs/a_share_multifactor.optimized.yml`：使用权重优化器的小型样例池配置，`top_n=10`，用于 smoke test 和研究流程演示。
 - `configs/a_share_multifactor.fundamental.yml`：价格因子 + 公告日基本面因子的示例配置。
 - `configs/a_share_multifactor.csi300.yml`：真实沪深 300 数据配置模板。
 - `configs/a_share_multifactor.csi300_fundamental.yml`：真实沪深 300 + 公告日基本面因子的配置模板。
@@ -397,7 +397,7 @@ python scripts/merge_fundamentals_and_valuation.py --fundamentals data/fundament
 - `score`：先选 top N，再按非负分数倾斜。
 - `optimized`：按因子分数排序，在单票、行业、板块和最大持仓数约束下分配权重；它会把资金优先分给边际分数最高的股票，直到预算或约束耗尽。
 
-使用 `optimized` 时要保证 `top_n * max_weight` 和分组上限合计有足够容量；否则优化器会主动保留现金，而不是违反约束强行满仓。
+使用 `optimized` 时要保证 `top_n * max_weight`、实际可打分股票数和分组上限合计有足够容量；否则优化器会主动保留现金，而不是违反约束强行满仓。默认 `a_share_multifactor.optimized.yml` 是面向示例股票池的 smoke 配置，使用 `top_n=10`；真实沪深 300 模板仍用更宽的 `top_n=30`。
 
 `turnover_buffer` 只对 `optimized` 有实际意义。它会给上一期已有持仓一个额外分数加成，用来减少边际分数差很小的换仓；例如 `turnover_buffer: 0.15` 表示新股票需要比已有持仓多约 0.15 个综合分数单位，才更容易替换它。
 

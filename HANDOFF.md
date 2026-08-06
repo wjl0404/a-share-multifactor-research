@@ -52,7 +52,7 @@
 
 优化权重配置：
 
-- `configs/a_share_multifactor.optimized.yml`
+- `configs/a_share_multifactor.optimized.yml`：小型样例池/synthetic smoke 配置，`top_n=10`、单票上限 10%、行业上限 40%，避免示例池可投股票少于目标持仓数时触发审计失败。
 
 基本面因子配置：
 
@@ -64,7 +64,7 @@
 - `score`
 - `optimized`
 
-`optimized` 使用 `src/cn_multifactor/optimizer.py`，按因子分数做线性权重分配，并检查单票、行业、板块和最大持仓数约束。如果 `top_n * max_weight` 或分组上限容量不足，它会保留现金暴露。`strategy.turnover_buffer` 会给上一期已有持仓一个分数加成，用于降低小幅分数变化带来的换手。`strategy.max_turnover` 是每次再平衡的单边目标换手硬预算，例如 `0.40` 表示目标组合最多买入/卖出 40%；它作用在市场仓位 overlay 之前的原始组合上。
+`optimized` 使用 `src/cn_multifactor/optimizer.py`，按因子分数做线性权重分配，并检查单票、行业、板块和最大持仓数约束。如果 `top_n * max_weight`、可打分股票数或分组上限容量不足，它会保留现金暴露。`strategy.turnover_buffer` 会给上一期已有持仓一个分数加成，用于降低小幅分数变化带来的换手。`strategy.max_turnover` 是每次再平衡的单边目标换手硬预算，例如 `0.40` 表示目标组合最多买入/卖出 40%；它作用在市场仓位 overlay 之前的原始组合上。
 
 `portfolio_constraints.industry_active_weight_limit` 和 `board_active_weight_limit` 是相对参考暴露的超配约束。若配置 `attribution.benchmark_weights_file`，组合优化器会优先用这份权重在当日对应的行业/板块暴露作为参考；若未配置，或当日没有有效权重，则继续使用当期可投候选池的等权行业/板块分布作为 fallback。
 

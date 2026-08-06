@@ -4,12 +4,12 @@ strategy:
   weighting: optimized
   turnover_buffer: 0.15
   max_turnover: 0.40
-  top_n: 20
-  max_weight: 0.08
+  top_n: 10
+  max_weight: 0.10
 
 portfolio_constraints:
   enabled: true
-  industry_max_weight: 0.30
+  industry_max_weight: 0.40
   industry_active_weight_limit: 0.15
   board_max_weight: 0.60
   board_active_weight_limit: null
