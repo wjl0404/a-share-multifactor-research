@@ -73,17 +73,11 @@ def load_or_build_benchmark_weights(
     columns: pd.Index,
     eligible: pd.DataFrame | None = None,
 ) -> tuple[pd.DataFrame | None, str]:
-    attribution_cfg = config.get("attribution", {})
-    raw_path = attribution_cfg.get("benchmark_weights_file")
-    normalize = bool(attribution_cfg.get("benchmark_normalize", True))
-    fill_method = attribution_cfg.get("benchmark_fill_method", "none")
-    if raw_path:
-        path = resolve_path(config, raw_path)
-        if path is None or not path.exists():
-            raise FileNotFoundError(f"Benchmark weights CSV does not exist: {path}")
-        weights = read_benchmark_weights_csv(path, index=index, columns=columns, normalize=normalize, fill_method=fill_method)
-        return weights, f"csv:{path}"
+    configured, source = load_configured_benchmark_weights(config, index=index, columns=columns)
+    if configured is not None:
+        return configured, source
 
+    attribution_cfg = config.get("attribution", {})
     fallback = str(attribution_cfg.get("benchmark_fallback", "equal_weight_eligible")).lower()
     if fallback in {"none", "null", "off", "disabled"}:
         return None, "none"
@@ -94,6 +88,24 @@ def load_or_build_benchmark_weights(
     lag_days = int(attribution_cfg.get("benchmark_lag_days", 1))
     weights = build_equal_weight_benchmark(eligible=eligible, index=index, columns=columns, lag_days=lag_days)
     return weights, f"equal_weight_eligible_lag{lag_days}"
+
+
+def load_configured_benchmark_weights(
+    config: dict,
+    index: pd.Index,
+    columns: pd.Index,
+) -> tuple[pd.DataFrame | None, str]:
+    attribution_cfg = config.get("attribution", {})
+    raw_path = attribution_cfg.get("benchmark_weights_file")
+    if not raw_path:
+        return None, "none"
+    normalize = bool(attribution_cfg.get("benchmark_normalize", True))
+    fill_method = attribution_cfg.get("benchmark_fill_method", "none")
+    path = resolve_path(config, raw_path)
+    if path is None or not path.exists():
+        raise FileNotFoundError(f"Benchmark weights CSV does not exist: {path}")
+    weights = read_benchmark_weights_csv(path, index=index, columns=columns, normalize=normalize, fill_method=fill_method)
+    return weights, f"csv:{path}"
 
 
 def read_benchmark_weights_csv(

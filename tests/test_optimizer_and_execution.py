@@ -21,6 +21,7 @@ from cn_multifactor.attribution import (
     build_equal_weight_benchmark,
     compute_relative_group_attribution,
     compute_style_return_attribution,
+    load_configured_benchmark_weights,
     load_or_build_benchmark_weights,
     read_benchmark_weights_csv,
 )
@@ -59,6 +60,7 @@ from cn_multifactor.diagnostics import (
 )
 from cn_multifactor.factors import build_eligibility_mask, build_tradeability_masks
 from cn_multifactor.optimizer import optimize_linear_weights
+from cn_multifactor.strategy import build_long_only_weights
 from cn_multifactor.universe import load_universe_membership, load_universe_symbols, normalize_universe_pit_csv, normalize_universe_pit_frame
 from run_factor_set_comparison import summarize_run
 from run_data_audit import main as run_data_audit_main
@@ -189,6 +191,53 @@ class OptimizerTests(unittest.TestCase):
 
         self.assertNotIn("A", weights.index)
         self.assertAlmostEqual(float(weights.loc["B"]), 1.0)
+
+    def test_long_only_weights_use_benchmark_group_reference_for_active_caps(self) -> None:
+        date = pd.Timestamp("2024-01-31")
+        score = pd.DataFrame(
+            {"A": [4.0], "B": [3.0], "C": [2.0], "D": [1.0]},
+            index=pd.DatetimeIndex([date]),
+        )
+        eligible = pd.DataFrame(True, index=score.index, columns=score.columns)
+        exposure = pd.Series(1.0, index=score.index)
+        metadata = pd.DataFrame(
+            {
+                "symbol": ["A", "B", "C", "D"],
+                "industry": ["Tech", "Tech", "Bank", "Bank"],
+                "board": ["Main", "Main", "Main", "Main"],
+            }
+        ).set_index("symbol", drop=False)
+        benchmark_weights = pd.DataFrame(
+            {"A": [0.10], "B": [0.10], "C": [0.40], "D": [0.40]},
+            index=score.index,
+        )
+        config = {
+            "strategy": {
+                "rebalance": "monthly",
+                "top_n": 4,
+                "weighting": "optimized",
+                "max_weight": 1.0,
+            },
+            "portfolio_constraints": {
+                "enabled": True,
+                "industry_max_weight": 1.0,
+                "industry_active_weight_limit": 0.10,
+                "board_max_weight": 1.0,
+                "relax_if_short": False,
+            },
+        }
+
+        weights = build_long_only_weights(
+            score=score,
+            eligible=eligible,
+            exposure=exposure,
+            config=config,
+            metadata=metadata,
+            benchmark_weights=benchmark_weights,
+        )
+
+        self.assertAlmostEqual(float(weights.loc[date, ["A", "B"]].sum()), 0.30)
+        self.assertAlmostEqual(float(weights.loc[date].sum()), 1.0)
 
 
 class ExecutionTests(unittest.TestCase):
@@ -1689,6 +1738,19 @@ class AttributionTests(unittest.TestCase):
         config = {"_project_root": str(PROJECT_ROOT), "attribution": {"benchmark_fallback": "none"}}
 
         weights, source = load_or_build_benchmark_weights(config, dates, columns, eligible=None)
+
+        self.assertIsNone(weights)
+        self.assertEqual(source, "none")
+
+    def test_configured_benchmark_loader_does_not_build_fallback(self) -> None:
+        dates = pd.to_datetime(["2024-01-02"])
+        columns = pd.Index(["000001.SZ"])
+        config = {
+            "_project_root": str(PROJECT_ROOT),
+            "attribution": {"benchmark_fallback": "equal_weight_eligible"},
+        }
+
+        weights, source = load_configured_benchmark_weights(config, dates, columns)
 
         self.assertIsNone(weights)
         self.assertEqual(source, "none")

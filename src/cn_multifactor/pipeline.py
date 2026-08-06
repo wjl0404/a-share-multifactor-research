@@ -3,6 +3,7 @@ from __future__ import annotations
 from copy import deepcopy
 from pathlib import Path
 
+from .attribution import load_configured_benchmark_weights
 from .backtest import run_backtest
 from .data import load_fundamental_factor_frames, load_indicator_series, load_market_data
 from .exposure import load_metadata
@@ -34,7 +35,20 @@ def execute_backtest(
     score, normalized = build_factor_score(factor_frames, run_config.get("factor_weights", {}), eligible=eligible)
     overlay = build_market_overlay(market_data.close, indicators, run_config)
     metadata = load_metadata(run_config) if run_config.get("portfolio_constraints", {}).get("enabled", False) else None
-    weights = build_long_only_weights(score, eligible, overlay, run_config, metadata=metadata, style_factors=normalized)
+    benchmark_weights, benchmark_weights_source = load_configured_benchmark_weights(
+        run_config,
+        index=market_data.close.index,
+        columns=market_data.close.columns,
+    )
+    weights = build_long_only_weights(
+        score,
+        eligible,
+        overlay,
+        run_config,
+        metadata=metadata,
+        style_factors=normalized,
+        benchmark_weights=benchmark_weights,
+    )
     result = run_backtest(
         close=market_data.close,
         target_weights=weights,
@@ -56,6 +70,8 @@ def execute_backtest(
         "score": score,
         "overlay": overlay,
         "target_weights": weights,
+        "benchmark_weights": benchmark_weights,
+        "benchmark_weights_source": benchmark_weights_source,
         "result": result,
         "paths": paths,
     }

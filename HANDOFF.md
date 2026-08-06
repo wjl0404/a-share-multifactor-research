@@ -66,7 +66,7 @@
 
 `optimized` 使用 `src/cn_multifactor/optimizer.py`，按因子分数做线性权重分配，并检查单票、行业、板块和最大持仓数约束。如果 `top_n * max_weight` 或分组上限容量不足，它会保留现金暴露。`strategy.turnover_buffer` 会给上一期已有持仓一个分数加成，用于降低小幅分数变化带来的换手。`strategy.max_turnover` 是每次再平衡的单边目标换手硬预算，例如 `0.40` 表示目标组合最多买入/卖出 40%；它作用在市场仓位 overlay 之前的原始组合上。
 
-`portfolio_constraints.industry_active_weight_limit` 和 `board_active_weight_limit` 是相对参考暴露的超配约束。当前参考暴露来自当期可投候选池的等权行业/板块分布；未来接入 point-in-time 指数成分权重后，可把这个参考源替换成真实基准权重。
+`portfolio_constraints.industry_active_weight_limit` 和 `board_active_weight_limit` 是相对参考暴露的超配约束。若配置 `attribution.benchmark_weights_file`，组合优化器会优先用这份权重在当日对应的行业/板块暴露作为参考；若未配置，或当日没有有效权重，则继续使用当期可投候选池的等权行业/板块分布作为 fallback。
 
 `portfolio_constraints.style_exposure_limits` 是风格暴露偏离约束，使用 `build_factor_score` 返回的横截面标准化因子作为暴露输入，并限制组合相对当期候选池均值的加权偏离。optimized / csi300 模板当前限制 `mom_12_1`、`low_vol_60`、`liquidity_amount`。
 
@@ -158,5 +158,5 @@ python scripts/run_backtest.py --config configs/a_share_multifactor.csi300_funda
 1. 用真实供应商逐日历史文件替换 `download_daily_status.py` 的当前快照/价格派生结果，补齐 point-in-time `LimitUp`/`LimitDown`、ST 和停复牌字段。
 2. 用真实行情文件先跑 `run_data_audit.py`，确认价格/状态覆盖完整；再跑 `run_eligibility_audit.py`，确认候选池收缩原因；若使用基本面/估值因子，先跑 `run_fundamentals_audit.py` 检查公告日和字段质量；再跑 `run_factor_coverage_audit.py`，确认配置因子在候选池里确实可用；最后用 `normalize_universe_pit.py` + `run_universe_comparison.py` 比较历史已剔除股票的行情覆盖和幸存者偏差。
 3. 在安装 AkShare 或接入供应商数据后验证 `download_fundamentals.py` 与 `download_valuation.py` 的真实字段映射，再用 `run_factor_set_comparison.py` 与 `run_factor_diagnostics.py` 系统比较 ROE、盈利质量、成长、估值等因子的边际贡献。
-4. 将当前 active 行业/板块和风格约束升级为真实基准权重/风格模型约束。
+4. 将当前风格约束升级为真实 point-in-time 风格模型约束。
 5. 将当前 benchmark proxy 相对归因升级为真实 point-in-time 基准权重下的行业配置、行业内选股、风格因子暴露三层归因。

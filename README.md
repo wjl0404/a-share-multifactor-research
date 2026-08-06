@@ -403,7 +403,7 @@ python scripts/merge_fundamentals_and_valuation.py --fundamentals data/fundament
 
 `max_turnover` 也是 `optimized` 模式下的调仓控制，但它是硬预算。它约束每次再平衡的目标组合单边换手，例如 `max_turnover: 0.40` 表示本次目标权重最多只能买入 40% 组合、卖出 40% 组合。该约束作用在市场仓位 overlay 之前的原始组合上；如果约束阻止一次性完成换仓，组合会按比例从上一期目标向本期优化目标移动，并可能暂时保留部分不再入选的旧持仓。
 
-`industry_active_weight_limit` / `board_active_weight_limit` 是 `optimized` 模式下的相对暴露控制。当前没有 point-in-time 指数成分权重文件时，框架用当期可投候选池的等权行业/板块分布作为参考暴露；例如某行业在候选池中占 20%，`industry_active_weight_limit: 0.15` 会把该行业目标权重上限压到 35%。这先解决组合过度行业集中问题，后续可以替换为真实基准权重。
+`industry_active_weight_limit` / `board_active_weight_limit` 是 `optimized` 模式下的相对暴露控制。若配置了 `attribution.benchmark_weights_file`，组合优化器会优先读取这份基准权重，并用当日基准行业/板块权重作为 active cap 的参考暴露；例如基准中某行业权重为 20%，`industry_active_weight_limit: 0.15` 会把该行业目标权重上限压到 35%。若没有配置基准权重，或当天没有有效权重，框架会退回使用当期可投候选池的等权行业/板块分布作为参考暴露。
 
 `style_exposure_limits` 是 `optimized` 模式下的风格暴露控制。它使用 `build_factor_score` 产出的横截面标准化因子作为风格暴露输入，并约束组合相对当期候选池平均风格暴露的加权偏离。例如：
 
@@ -432,5 +432,5 @@ portfolio_constraints:
 2. 用供应商或自建历史文件替换当前成分股快照，并在真实数据上验证 point-in-time 股票池。
 3. 接入行业分类、ST 状态、停复牌、涨跌停价格。
 4. 接入带公告日的真实财务因子：ROE、毛利率、资产负债率、盈利质量、应计、成长、估值。
-5. 将当前基于候选池等权分布的 active 行业/板块和风格参考暴露升级为真实 point-in-time 基准权重约束与更完整的风格模型。
+5. 将当前风格参考暴露升级为更完整的 point-in-time 风格模型约束。
 6. 用真实 point-in-time 基准权重跑相对归因，并继续扩展个股选择贡献。

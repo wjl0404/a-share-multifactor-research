@@ -16,6 +16,7 @@ SRC_DIR = PROJECT_ROOT / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
+from cn_multifactor.attribution import load_configured_benchmark_weights
 from cn_multifactor.backtest import performance_metrics, relative_performance_metrics, run_backtest
 from cn_multifactor.config import load_config
 from cn_multifactor.data import load_fundamental_factor_frames, load_indicator_series, load_market_data
@@ -126,6 +127,11 @@ def prepare_signals(config: dict, synthetic: bool) -> dict[str, Any]:
     score, normalized = build_factor_score(factor_frames, config.get("factor_weights", {}), eligible=eligible)
     overlay = build_market_overlay(market_data.close, indicators, config)
     metadata = load_metadata(config)
+    benchmark_weights, benchmark_weights_source = load_configured_benchmark_weights(
+        config,
+        index=market_data.close.index,
+        columns=market_data.close.columns,
+    )
     return {
         "market_data": market_data,
         "benchmark": str(config["strategy"].get("benchmark", "000300.SH")).upper(),
@@ -135,6 +141,8 @@ def prepare_signals(config: dict, synthetic: bool) -> dict[str, Any]:
         "tradeability": tradeability,
         "overlay": overlay,
         "metadata": metadata,
+        "benchmark_weights": benchmark_weights,
+        "benchmark_weights_source": benchmark_weights_source,
     }
 
 
@@ -234,6 +242,7 @@ def run_variant(variant: dict[str, Any], prepared: dict[str, Any], args: argpars
         config,
         metadata=metadata,
         style_factors=prepared["normalized_factors"],
+        benchmark_weights=prepared["benchmark_weights"],
     )
     result = run_backtest(
         close=prepared["market_data"].close,

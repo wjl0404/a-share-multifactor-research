@@ -72,6 +72,7 @@ def build_long_only_weights(
     config: dict,
     metadata: pd.DataFrame | None = None,
     style_factors: dict[str, pd.DataFrame] | None = None,
+    benchmark_weights: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     strategy_cfg = config["strategy"]
     top_n = int(strategy_cfg.get("top_n", 20))
@@ -90,7 +91,12 @@ def build_long_only_weights(
         if valid.empty:
             continue
         if weighting == "optimized":
-            reference_group_weights = build_reference_group_weights(valid.index, metadata)
+            reference_group_weights = build_reference_group_weights(
+                valid.index,
+                metadata,
+                date=date,
+                benchmark_weights=benchmark_weights,
+            )
             current_style_exposures, reference_style_exposures = build_style_exposure_inputs(
                 date=date,
                 symbols=valid.index,
@@ -168,9 +174,17 @@ def would_breach_count_cap(counts: dict[str, int], group: str, slot_weight: floa
     return (counts.get(group, 0) + 1) * slot_weight > float(cap) + 1e-12
 
 
-def build_reference_group_weights(symbols: pd.Index, metadata: pd.DataFrame | None) -> dict[str, pd.Series]:
+def build_reference_group_weights(
+    symbols: pd.Index,
+    metadata: pd.DataFrame | None,
+    date: pd.Timestamp | None = None,
+    benchmark_weights: pd.DataFrame | None = None,
+) -> dict[str, pd.Series]:
     if metadata is None or metadata.empty or len(symbols) == 0:
         return {}
+    benchmark_reference = build_benchmark_group_weights(date, metadata, benchmark_weights)
+    if benchmark_reference:
+        return benchmark_reference
     reference: dict[str, pd.Series] = {}
     for group_col in ["industry", "board"]:
         groups = pd.Series(
@@ -179,6 +193,32 @@ def build_reference_group_weights(symbols: pd.Index, metadata: pd.DataFrame | No
             dtype=object,
         )
         reference[group_col] = groups.value_counts(normalize=True).sort_index().astype(float)
+    return reference
+
+
+def build_benchmark_group_weights(
+    date: pd.Timestamp | None,
+    metadata: pd.DataFrame | None,
+    benchmark_weights: pd.DataFrame | None,
+) -> dict[str, pd.Series]:
+    if date is None or metadata is None or metadata.empty or benchmark_weights is None or benchmark_weights.empty:
+        return {}
+    if date not in benchmark_weights.index:
+        return {}
+    row = pd.to_numeric(benchmark_weights.loc[date], errors="coerce").dropna().clip(lower=0.0)
+    row = row[row > 0.0]
+    total = float(row.sum())
+    if total <= 1e-12:
+        return {}
+    row = row / total
+    reference: dict[str, pd.Series] = {}
+    for group_col in ["industry", "board"]:
+        group_weights: dict[str, float] = {}
+        for symbol, weight in row.items():
+            group = metadata_value(metadata, str(symbol), group_col)
+            group_weights[group] = group_weights.get(group, 0.0) + float(weight)
+        if group_weights:
+            reference[group_col] = pd.Series(group_weights, dtype=float).sort_index()
     return reference
 
 

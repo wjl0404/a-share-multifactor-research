@@ -18,7 +18,7 @@
 - 成本：买卖佣金加卖出印花税。
 - 过滤：最低价格、历史长度、流动性分位、涨跌停、成交量、ST/停牌字段。
 - 执行失败：如果次日涨停、跌停或停牌导致无法按目标权重买卖，回测保留原仓位并记录受阻换手。
-- 组合构建：默认保留等权基线；优化版使用线性权重分配器，在约束内优先持有因子分数更高的股票，并可用 `turnover_buffer` 给已有持仓一点留任优势，用 `max_turnover` 控制每次再平衡的单边目标换手预算，用 `industry_active_weight_limit` / `board_active_weight_limit` 控制相对参考暴露的超配幅度，用 `style_exposure_limits` 控制组合相对候选池均值的风格暴露偏离。
+- 组合构建：默认保留等权基线；优化版使用线性权重分配器，在约束内优先持有因子分数更高的股票，并可用 `turnover_buffer` 给已有持仓一点留任优势，用 `max_turnover` 控制每次再平衡的单边目标换手预算，用 `industry_active_weight_limit` / `board_active_weight_limit` 控制相对参考暴露的超配幅度。配置 `attribution.benchmark_weights_file` 后，行业/板块 active cap 会优先参考真实基准权重；未配置时使用候选池等权分布作为 fallback。`style_exposure_limits` 控制组合相对候选池均值的风格暴露偏离。
 
 ## 初始因子
 
@@ -54,7 +54,7 @@
 2. 先用 AkShare 下载当前沪深 300 / 中证 500 / 中证 1000 样本做流程验证，再寻找 point-in-time universe。
 3. 做单因子 IC、分组收益、换手和容量分析。
 4. 在现有行业/板块收益贡献归因基础上，扩展行业配置和行业内选股归因。
-5. 将当前基于候选池等权分布的 active 行业/板块和风格参考暴露升级为真实 point-in-time 基准权重与风格模型约束。
+5. 将当前风格参考暴露升级为真实 point-in-time 风格模型约束。
 6. 做多基准对照：沪深 300、中证 500、中证 1000、万得全 A。
 
 ## 归因方向
