@@ -1,6 +1,6 @@
 # A-Share Multi-Factor Research Handoff
 
-更新日期：2026-08-06
+更新日期：2026-08-07
 
 ## 当前状态
 
@@ -72,9 +72,9 @@
 
 `run_exposure_diagnostics.py` 会额外输出 `historical_style_exposure.csv`，用于检查组合在标准化风格因子上的历史暴露。
 
-`run_attribution.py` 会额外输出风格截面回归归因文件：`daily_style_factor_returns.csv`、`daily_style_contribution.csv`、`cumulative_style_contribution.csv`、`style_contribution_summary.csv` 和 `daily_style_model_attribution.csv`。当前模型每天用股票收益对标准化风格暴露做 OLS，然后把组合收益拆成 intercept、style 和 residual/selection；`uncovered_contribution` 单独记录缺少完整风格暴露、未进入当日截面回归的持仓收益贡献。
+`run_attribution.py` 会额外输出风格截面回归归因文件：`daily_style_factor_returns.csv`、`daily_style_contribution.csv`、`cumulative_style_contribution.csv`、`style_contribution_summary.csv` 和 `daily_style_model_attribution.csv`。当前模型每天用股票收益对标准化风格暴露做 OLS，然后把组合收益拆成 intercept、style 和 residual/selection；`uncovered_contribution` 单独记录缺少完整风格暴露、未进入当日截面回归的持仓收益贡献；`attributed_gross_return` 和 `attribution_gap` 用来检查模型归因、未覆盖贡献和实际组合收益是否闭合，CLI 会额外打印 `Model attribution reconciliation` 摘要。
 
-`run_attribution.py` 支持两种相对归因基准来源。若设置 `attribution.benchmark_weights_file` 或 CLI `--benchmark-weights-file`，会读取外部基准权重 CSV；支持长表 `date/symbol/weight` 和宽表 `Date + 股票代码列` 两种格式，并默认按日归一。稀疏快照可设置 `attribution.benchmark_fill_method: ffill` 或 CLI `--benchmark-fill-method ffill`，将最近一次已知权重延续到后续交易日。若没有权重文件，则默认用滞后一日可投股票池构造等权 benchmark proxy；也可用 `--no-benchmark-fallback` 关闭代理基准，只输出绝对行业/板块/风格归因。相对归因输出为 `relative_industry_*` 与 `relative_board_*` 文件，把 active return 拆成 allocation、selection 和 interaction。
+`run_attribution.py` 支持两种相对归因基准来源。若设置 `attribution.benchmark_weights_file` 或 CLI `--benchmark-weights-file`，会读取外部基准权重 CSV；支持长表 `date/symbol/weight` 和宽表 `Date + 股票代码列` 两种格式，并默认按日归一。稀疏快照可设置 `attribution.benchmark_fill_method: ffill` 或 CLI `--benchmark-fill-method ffill`，将最近一次已知权重延续到后续交易日。若没有权重文件，则默认用滞后一日可投股票池构造等权 benchmark proxy；也可用 `--no-benchmark-fallback` 关闭代理基准，只输出绝对行业/板块/风格归因。相对归因输出为 `relative_industry_*` 与 `relative_board_*` 文件，把 active return 拆成 allocation、selection 和 interaction；同时会输出 `relative_style_*` 文件，用同一套风格截面回归把组合相对基准的 active return 拆成 active style exposure、style contribution、residual/selection 和 uncovered active return，并在 `relative_style_daily_model_attribution.csv` 中提供 `attributed_active_return` 与 `attribution_gap` 闭合检查列。
 
 `scripts/download_benchmark_weights.py` 会调用 AkShare 的中证指数成分权重接口，保存为 `Date,symbol,weight` 长表，其中 `weight` 已从百分比转成小数并默认归一。该脚本只下载当前/最新权重快照，不解决历史 point-in-time 权重问题。
 
@@ -96,7 +96,7 @@
 
 `scripts/run_research_audit.py` 是一键研究审计入口，会串联 `run_data_audit.py`、`run_eligibility_audit.py`、`run_fundamentals_audit.py`、`run_factor_coverage_audit.py` 和 `run_factor_diagnostics.py`，并在输出目录写 `manifest.csv` / `manifest.json`，记录每一步的状态、命令、耗时、stdout/stderr 文件和输出目录。它还会生成 `research_audit_summary.csv` 和 `research_audit_report.md`，把价格覆盖、候选池规模、公告日质量、因子覆盖率、验证期不稳定因子等关键项整理成 `pass` / `warn` / `fail` / `info`，并带 `severity` 排序。报告会优先列出 fail/warn 项，再给出真实数据接入 checklist。审计阈值可通过 `research_audit.thresholds` 配置覆盖；`min_latest_eligible_names`、`min_average_eligible_names` 和 `min_latest_scored_names` 默认使用 `strategy.top_n`。`--synthetic` 模式会自动跳过没有 CSV 覆盖意义的 data audit；如果配置没有非价格因子，或基本面文件不存在，也会把 fundamentals audit 记为 skipped。这个入口适合作为真实数据接入后的第一道总检查。
 
-`scripts/summarize_experiments.py` 是实验结果汇总入口，读取已有输出目录，不重新跑回测。它能识别普通 backtest 的 `metrics.csv`、walk-forward 的 `summary.csv`、factor diagnostics 的 `factor_summary.csv` / `top_validation.csv` / `unstable_factors.csv`，以及 factor-set comparison 的 `summary.csv`。输出 `experiment_summary.csv`、`top_experiments.csv` 和 `experiment_report.md`；排序优先使用验证期 relative information ratio，再看 Sharpe、全样本信息比率等指标。factor-set comparison 会按 `factor_set + period` 展开成多行，便于比较 train / validation / full 是否一致。
+`scripts/summarize_experiments.py` 是实验结果汇总入口，读取已有输出目录，不重新跑回测。它能识别普通 backtest 的 `metrics.csv`、walk-forward 的 `summary.csv`、factor diagnostics 的 `factor_summary.csv` / `top_validation.csv` / `unstable_factors.csv`、factor-set comparison 的 `summary.csv`，以及 attribution 输出里的 `style_contribution_summary.csv` / `relative_style_summary.csv` / `*_model_attribution.csv`。输出 `experiment_summary.csv`、`top_experiments.csv` 和 `experiment_report.md`；排序优先使用验证期 relative information ratio，再看 Sharpe、全样本信息比率等指标。factor-set comparison 会按 `factor_set + period` 展开成多行，attribution 目录会提取 top style、top relative style 和归因闭合误差，便于比较 train / validation / full 与归因结果是否一致。
 
 基本面因子加载已经支持公告日口径。`data.fundamentals_file` 可读取 `Date,Ticker,AnnounceDate,...` 长表，也支持常见中文列名如 `报告期`、`股票代码`、`公告日期`。加载器会用 `AnnounceDate` 映射到交易日历，再按 `data.fundamentals_lag_days` 滞后若干交易日后才前向填充；默认滞后 1 个交易日。若没有公告日列，会退回使用 `Date` 作为可用日锚点，但如果 `Date` 是报告期，这仍会产生未来函数偏差。样例文件见 `data/fundamentals/fundamentals_sample.csv`。
 
@@ -159,4 +159,4 @@ python scripts/run_backtest.py --config configs/a_share_multifactor.csi300_funda
 2. 用真实行情文件先跑 `run_data_audit.py`，确认价格/状态覆盖完整；再跑 `run_eligibility_audit.py`，确认候选池收缩原因；若使用基本面/估值因子，先跑 `run_fundamentals_audit.py` 检查公告日和字段质量；再跑 `run_factor_coverage_audit.py`，确认配置因子在候选池里确实可用；最后用 `normalize_universe_pit.py` + `run_universe_comparison.py` 比较历史已剔除股票的行情覆盖和幸存者偏差。
 3. 在安装 AkShare 或接入供应商数据后验证 `download_fundamentals.py` 与 `download_valuation.py` 的真实字段映射，再用 `run_factor_set_comparison.py` 与 `run_factor_diagnostics.py` 系统比较 ROE、盈利质量、成长、估值等因子的边际贡献。
 4. 将当前风格约束升级为真实 point-in-time 风格模型约束。
-5. 将当前 benchmark proxy 相对归因升级为真实 point-in-time 基准权重下的行业配置、行业内选股、风格因子暴露三层归因。
+5. 用真实 point-in-time 基准权重验证 `relative_industry_*`、`relative_board_*` 和 `relative_style_*` 归因输出，并继续扩展到行业内个股残差/选择贡献。

@@ -19,11 +19,14 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 from cn_multifactor.attribution import (
     build_equal_weight_benchmark,
+    compute_return_attribution,
     compute_relative_group_attribution,
+    compute_relative_style_attribution,
     compute_style_return_attribution,
     load_configured_benchmark_weights,
     load_or_build_benchmark_weights,
     read_benchmark_weights_csv,
+    save_attribution_outputs,
 )
 from cn_multifactor.audit import (
     audit_daily_status_coverage,
@@ -64,6 +67,7 @@ from cn_multifactor.strategy import build_long_only_weights
 from cn_multifactor.universe import load_universe_membership, load_universe_symbols, normalize_universe_pit_csv, normalize_universe_pit_frame
 from run_factor_set_comparison import summarize_run
 from run_data_audit import main as run_data_audit_main
+from run_attribution import build_model_reconciliation_summary
 from run_research_audit import build_audit_steps, build_research_audit_summary, has_configured_fundamental_factors, render_research_audit_report
 from summarize_experiments import parse_experiment_specs, render_experiment_report, summarize_experiments
 from run_universe_comparison import add_deltas, build_universe_variants
@@ -1558,6 +1562,21 @@ class ExperimentSummaryTests(unittest.TestCase):
         self.assertEqual(specs[0][1], PROJECT_ROOT / "outputs" / "latest")
         self.assertEqual(specs[1][0], "walk")
 
+    def test_parse_experiment_specs_scans_attribution_outputs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            attribution = root / "attribution"
+            attribution.mkdir()
+            (attribution / "relative_style_summary.csv").write_text(
+                "Date,total_contribution\n"
+                "mom_12_1,0.10\n",
+                encoding="utf-8",
+            )
+
+            specs = parse_experiment_specs([], scan_dir=root)
+
+        self.assertEqual(specs, [("attribution", attribution)])
+
     def test_summarize_experiments_flattens_backtest_walk_forward_and_diagnostics(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)
@@ -1637,6 +1656,37 @@ class ExperimentSummaryTests(unittest.TestCase):
         all_row = summary.loc[summary["experiment"] == "sets:all:validation"].iloc[0]
         self.assertEqual(all_row["source_type"], "factor_set_comparison")
         self.assertAlmostEqual(float(all_row["relative_information_ratio"]), 0.45)
+
+    def test_summarize_experiments_reads_attribution_outputs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            attribution = root / "attribution"
+            attribution.mkdir()
+            (attribution / "style_contribution_summary.csv").write_text(
+                "Date,total_contribution,average_exposure\n"
+                "mom_12_1,0.10,0.20\n",
+                encoding="utf-8",
+            )
+            (attribution / "relative_style_summary.csv").write_text(
+                "Date,total_contribution,average_active_exposure\n"
+                "trend_120,0.30,-0.40\n",
+                encoding="utf-8",
+            )
+            (attribution / "relative_style_daily_model_attribution.csv").write_text(
+                "Date,actual_active_return,attributed_active_return,attribution_gap\n"
+                "2024-01-01,0.01,0.01,0.0\n"
+                "2024-01-02,0.02,0.019,0.001\n",
+                encoding="utf-8",
+            )
+
+            summary = summarize_experiments([("attrib", attribution)])
+
+        row = summary.iloc[0]
+        self.assertEqual(row["source_type"], "attribution")
+        self.assertEqual(row["style_top_factor"], "mom_12_1")
+        self.assertEqual(row["relative_style_top_factor"], "trend_120")
+        self.assertAlmostEqual(float(row["relative_style_max_abs_attribution_gap"]), 0.001)
+        self.assertAlmostEqual(float(row["relative_style_latest_actual_active_return"]), 0.02)
 
 
 class AttributionTests(unittest.TestCase):
@@ -1816,11 +1866,107 @@ class AttributionTests(unittest.TestCase):
         style_contribution = float(outputs["daily_style_contribution"].loc[dates[0], "momentum"])
         model_error = float(outputs["daily_style_model_attribution"].loc[dates[0], "model_error"])
         residual_contribution = float(outputs["daily_style_model_attribution"].loc[dates[0], "residual_contribution"])
+        attribution_gap = float(outputs["daily_style_model_attribution"].loc[dates[0], "attribution_gap"])
 
         self.assertAlmostEqual(factor_return, 0.02)
         self.assertAlmostEqual(style_contribution, 0.0)
         self.assertAlmostEqual(model_error, 0.0)
         self.assertAlmostEqual(residual_contribution, 0.0)
+        self.assertAlmostEqual(attribution_gap, 0.0)
+
+    def test_relative_style_attribution_decomposes_active_returns(self) -> None:
+        dates = pd.to_datetime(["2024-01-01"])
+        returns = pd.DataFrame({"A": [0.03], "B": [-0.01]}, index=dates)
+        portfolio = pd.DataFrame({"A": [1.00], "B": [0.00]}, index=dates)
+        benchmark = pd.DataFrame({"A": [0.50], "B": [0.50]}, index=dates)
+        style_factors = {"momentum": pd.DataFrame({"A": [1.0], "B": [-1.0]}, index=dates)}
+
+        outputs = compute_relative_style_attribution(returns, portfolio, benchmark, style_factors, min_obs=2)
+
+        factor_return = float(outputs["daily_factor_returns"].loc[dates[0], "momentum"])
+        active_exposure = float(outputs["active_exposure"].loc[dates[0], "momentum"])
+        style_contribution = float(outputs["daily_contribution"].loc[dates[0], "momentum"])
+        model = outputs["daily_model_attribution"].loc[dates[0]]
+
+        self.assertAlmostEqual(factor_return, 0.02)
+        self.assertAlmostEqual(active_exposure, 1.0)
+        self.assertAlmostEqual(style_contribution, 0.02)
+        self.assertAlmostEqual(float(model["actual_active_return"]), 0.02)
+        self.assertAlmostEqual(float(model["modeled_active_return"]), 0.02)
+        self.assertAlmostEqual(float(model["attributed_active_return"]), 0.02)
+        self.assertAlmostEqual(float(model["attribution_gap"]), 0.0)
+        self.assertAlmostEqual(float(model["model_error"]), 0.0)
+
+    def test_return_attribution_emits_relative_style_outputs_when_benchmark_is_available(self) -> None:
+        dates = pd.to_datetime(["2024-01-01", "2024-01-02"])
+        symbols = pd.Index([f"S{i}" for i in range(8)])
+        exposures = pd.Series([-3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0], index=symbols)
+        second_day_returns = 0.01 + 0.02 * exposures
+        close = pd.DataFrame(100.0, index=dates, columns=symbols)
+        close.loc[dates[1]] = 100.0 * (1.0 + second_day_returns)
+        weights = pd.DataFrame(0.0, index=dates, columns=symbols)
+        weights["S7"] = 1.0
+        benchmark = pd.DataFrame(1.0 / len(symbols), index=dates, columns=symbols)
+        metadata = pd.DataFrame(
+            {
+                "symbol": symbols,
+                "industry": ["Tech", "Bank", "Tech", "Bank", "Tech", "Bank", "Tech", "Bank"],
+                "board": ["Main"] * len(symbols),
+            }
+        ).set_index("symbol", drop=False)
+        style_factors = {"momentum": pd.DataFrame([exposures, exposures], index=dates)}
+
+        outputs = compute_return_attribution(close, weights, metadata, style_factors=style_factors, benchmark_weights=benchmark)
+
+        self.assertIn("relative_style_summary", outputs)
+        self.assertIn("relative_style_daily_model_attribution", outputs)
+        self.assertAlmostEqual(float(outputs["relative_style_daily_model_attribution"].loc[dates[1], "actual_active_return"]), 0.07)
+
+    def test_model_reconciliation_summary_reports_attribution_gaps(self) -> None:
+        dates = pd.to_datetime(["2024-01-01", "2024-01-02"])
+        outputs = {
+            "daily_style_model_attribution": pd.DataFrame(
+                {
+                    "actual_gross_return": [0.01, 0.02],
+                    "attributed_gross_return": [0.01, 0.019],
+                    "attribution_gap": [0.0, 0.001],
+                },
+                index=dates,
+            ),
+            "relative_style_daily_model_attribution": pd.DataFrame(
+                {
+                    "actual_active_return": [0.00, 0.03],
+                    "attributed_active_return": [0.00, 0.0295],
+                    "attribution_gap": [0.0, 0.0005],
+                },
+                index=dates,
+            ),
+        }
+
+        summary = build_model_reconciliation_summary(outputs)
+        by_model = {row["model"]: row for _, row in summary.iterrows()}
+
+        self.assertAlmostEqual(float(by_model["style"]["max_abs_attribution_gap"]), 0.001)
+        self.assertAlmostEqual(float(by_model["relative_style"]["latest_attribution_gap"]), 0.0005)
+        self.assertAlmostEqual(float(by_model["relative_style"]["latest_attributed_return"]), 0.0295)
+
+    def test_save_attribution_outputs_uses_semantic_index_labels(self) -> None:
+        dates = pd.to_datetime(["2024-01-01"])
+        outputs = {
+            "daily_position_contribution": pd.DataFrame({"A": [0.01]}, index=dates),
+            "style_contribution_summary": pd.DataFrame({"total_contribution": [0.10]}, index=pd.Index(["mom_12_1"])),
+            "relative_industry_summary": pd.DataFrame({"total_active": [0.20]}, index=pd.Index(["Banks"])),
+        }
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            paths = save_attribution_outputs(outputs, tmpdir)
+            daily_header = paths["daily_position_contribution"].read_text(encoding="utf-8").splitlines()[0]
+            style_header = paths["style_contribution_summary"].read_text(encoding="utf-8").splitlines()[0]
+            industry_header = paths["relative_industry_summary"].read_text(encoding="utf-8").splitlines()[0]
+
+        self.assertEqual(daily_header, "Date,A")
+        self.assertEqual(style_header, "factor,total_contribution")
+        self.assertEqual(industry_header, "group,total_active")
 
 
 if __name__ == "__main__":

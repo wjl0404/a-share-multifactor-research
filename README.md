@@ -43,7 +43,7 @@
 - `scripts/run_attribution.py`：行业、板块和风格收益贡献归因。
 - `scripts/run_parameter_grid.py`：对选股数量、单票上限、行业上限、板块上限做参数网格。
 - `scripts/run_factor_set_comparison.py`：对比 price、quality、value、growth、fundamental、all 等因子组。
-- `scripts/summarize_experiments.py`：汇总已有 backtest、walk-forward、factor diagnostics、factor-set comparison 输出，生成实验对比表和报告。
+- `scripts/summarize_experiments.py`：汇总已有 backtest、walk-forward、factor diagnostics、factor-set comparison、attribution 输出，生成实验对比表和报告。
 - `scripts/run_universe_comparison.py`：对比当前静态股票池、历史成员全集和 PIT 股票池过滤的回测差异。
 - `scripts/normalize_universe_pit.py`：把供应商历史成分股 CSV 标准化成项目使用的 PIT 格式。
 - `scripts/run_data_audit.py`：审计价格 CSV、交易状态文件和股票池覆盖情况。
@@ -104,9 +104,9 @@ research_audit:
 `min_latest_eligible_names`、`min_average_eligible_names` 和 `min_latest_scored_names` 默认使用 `strategy.top_n`；如果研究宽基指数增强或小股票池策略，可以显式调低或调高这些门槛。
 
 `run_exposure_diagnostics.py` 会输出 `historical_style_exposure.csv`，用组合持仓和标准化因子计算各风格的历史加权暴露。
-`run_attribution.py` 会输出 `daily_style_factor_returns.csv`、`daily_style_contribution.csv`、`cumulative_style_contribution.csv`、`style_contribution_summary.csv` 和 `daily_style_model_attribution.csv`，用于检查组合收益中有多少来自风格暴露，多少来自截面模型残差。`daily_style_model_attribution.csv` 里的 `uncovered_contribution` 表示缺少完整风格暴露、未进入当日截面回归的持仓收益贡献。
+`run_attribution.py` 会输出 `daily_style_factor_returns.csv`、`daily_style_contribution.csv`、`cumulative_style_contribution.csv`、`style_contribution_summary.csv` 和 `daily_style_model_attribution.csv`，用于检查组合收益中有多少来自风格暴露，多少来自截面模型残差。`daily_style_model_attribution.csv` 里的 `uncovered_contribution` 表示缺少完整风格暴露、未进入当日截面回归的持仓收益贡献；`attributed_gross_return` 和 `attribution_gap` 用来检查模型归因、未覆盖贡献和实际组合收益是否闭合，CLI 会额外打印 `Model attribution reconciliation` 摘要。
 
-在没有 point-in-time 指数成分权重文件时，`run_attribution.py` 还会用滞后一日可投股票池构造等权 benchmark proxy，并输出 `relative_industry_*` 和 `relative_board_*` 文件。它们把组合相对该代理基准的日 active return 拆成 allocation、selection 和 interaction，适合先检查行业/板块相对收益来源。
+在没有 point-in-time 指数成分权重文件时，`run_attribution.py` 还会用滞后一日可投股票池构造等权 benchmark proxy，并输出 `relative_industry_*`、`relative_board_*` 和 `relative_style_*` 文件。行业/板块相对归因会把组合相对该代理基准的日 active return 拆成 allocation、selection 和 interaction；相对风格归因会复用同一套风格截面回归，把组合相对基准的 active return 拆成 active style exposure、style contribution、residual/selection 和 uncovered active return，并在 `relative_style_daily_model_attribution.csv` 中输出 `attributed_active_return` 与 `attribution_gap` 作为闭合检查。
 
 如果已有外部指数/基准成分权重 CSV，可以通过配置或 CLI 接入：
 
@@ -278,7 +278,7 @@ python scripts/run_factor_set_comparison.py --config configs/a_share_multifactor
 python scripts/summarize_experiments.py --experiment baseline=outputs/latest --experiment optimized=outputs/latest_optimized --experiment walk=outputs/walk_forward --experiment factors=outputs/factor_diagnostics_ranked_smoke --experiment factor_sets=outputs/factor_set_comparison_smoke --out-dir outputs/experiment_summary_smoke
 ```
 
-该脚本会读取已有目录，不重新跑回测。它能识别普通回测的 `metrics.csv`、walk-forward 的 `summary.csv`、因子诊断的 `factor_summary.csv` / `top_validation.csv` / `unstable_factors.csv`，以及因子组比较的 `summary.csv`。输出包括 `experiment_summary.csv`、`top_experiments.csv` 和 `experiment_report.md`。排序优先使用验证期 `relative_information_ratio`，再看 Sharpe、全样本信息比率等指标；报告也会提示不要只看收益，还要同时比较换手、blocked turnover、gross exposure 和不稳定因子数量。
+该脚本会读取已有目录，不重新跑回测。它能识别普通回测的 `metrics.csv`、walk-forward 的 `summary.csv`、因子诊断的 `factor_summary.csv` / `top_validation.csv` / `unstable_factors.csv`、因子组比较的 `summary.csv`，以及 attribution 输出中的 `style_contribution_summary.csv` / `relative_style_summary.csv` / `*_model_attribution.csv`。输出包括 `experiment_summary.csv`、`top_experiments.csv` 和 `experiment_report.md`。排序优先使用验证期 `relative_information_ratio`，再看 Sharpe、全样本信息比率等指标；报告也会提示不要只看收益，还要同时比较换手、blocked turnover、gross exposure、不稳定因子数量和风格归因闭合误差。
 
 如果价格 CSV 没有提供真实 `LimitUp` / `LimitDown` 字段，框架会用配置中的涨跌停规则估算：
 
@@ -433,4 +433,4 @@ portfolio_constraints:
 3. 接入行业分类、ST 状态、停复牌、涨跌停价格。
 4. 接入带公告日的真实财务因子：ROE、毛利率、资产负债率、盈利质量、应计、成长、估值。
 5. 将当前风格参考暴露升级为更完整的 point-in-time 风格模型约束。
-6. 用真实 point-in-time 基准权重跑相对归因，并继续扩展个股选择贡献。
+6. 用真实 point-in-time 基准权重验证相对行业/板块/风格归因，并继续扩展行业内个股选择贡献。

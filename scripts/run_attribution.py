@@ -4,6 +4,8 @@ import argparse
 import sys
 from pathlib import Path
 
+import pandas as pd
+
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 SRC_DIR = PROJECT_ROOT / "src"
@@ -25,6 +27,35 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--benchmark-fill-method", choices=["none", "ffill"], default=None, help="Optional fill method for sparse benchmark weights.")
     parser.add_argument("--no-benchmark-fallback", action="store_true", help="Disable equal-weight eligible benchmark fallback when no weights file is set.")
     return parser.parse_args()
+
+
+def build_model_reconciliation_summary(outputs: dict[str, pd.DataFrame]) -> pd.DataFrame:
+    rows = []
+    specs = [
+        ("style", "daily_style_model_attribution", "actual_gross_return", "attributed_gross_return"),
+        ("relative_style", "relative_style_daily_model_attribution", "actual_active_return", "attributed_active_return"),
+    ]
+    for model_name, key, actual_col, attributed_col in specs:
+        frame = outputs.get(key)
+        if frame is None or frame.empty or "attribution_gap" not in frame.columns:
+            continue
+        gap = pd.to_numeric(frame["attribution_gap"], errors="coerce").dropna()
+        if gap.empty:
+            continue
+        actual = pd.to_numeric(frame.get(actual_col), errors="coerce") if actual_col in frame else pd.Series(dtype=float)
+        attributed = pd.to_numeric(frame.get(attributed_col), errors="coerce") if attributed_col in frame else pd.Series(dtype=float)
+        rows.append(
+            {
+                "model": model_name,
+                "observations": int(gap.count()),
+                "max_abs_attribution_gap": float(gap.abs().max()),
+                "mean_abs_attribution_gap": float(gap.abs().mean()),
+                "latest_attribution_gap": float(gap.iloc[-1]),
+                "latest_actual_return": float(actual.dropna().iloc[-1]) if not actual.dropna().empty else pd.NA,
+                "latest_attributed_return": float(attributed.dropna().iloc[-1]) if not attributed.dropna().empty else pd.NA,
+            }
+        )
+    return pd.DataFrame(rows)
 
 
 def main() -> int:
@@ -68,6 +99,13 @@ def main() -> int:
     if "relative_industry_summary" in outputs:
         print("\nRelative industry attribution summary:")
         print(outputs["relative_industry_summary"].to_string())
+    if "relative_style_summary" in outputs:
+        print("\nRelative style attribution summary:")
+        print(outputs["relative_style_summary"].to_string())
+    reconciliation = build_model_reconciliation_summary(outputs)
+    if not reconciliation.empty:
+        print("\nModel attribution reconciliation:")
+        print(reconciliation.to_string(index=False))
     return 0
 
 

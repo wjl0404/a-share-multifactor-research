@@ -68,6 +68,6 @@
 - 个股日收益贡献。
 - 行业和板块日贡献、累计贡献、贡献摘要。
 - 风格截面回归归因：每天用标准化风格暴露解释股票收益，并拆出组合的 intercept、style 和 residual/selection 贡献。
-- 代理基准相对归因：用滞后一日可投股票池等权作为 benchmark proxy，将行业/板块 active return 拆成 allocation、selection 和 interaction。
+- 代理或真实基准相对归因：用外部 benchmark weights 或滞后一日可投股票池等权作为 benchmark proxy，将行业/板块 active return 拆成 allocation、selection 和 interaction，并将风格 active return 拆成 active style exposure、style contribution、residual/selection 和 uncovered active return。
 
-下一步应把代理基准替换成真实 point-in-time 指数权重，并进一步拆出相对真实基准的行业配置、行业内选股、风格暴露和个股残差。
+下一步应把代理基准替换成真实 point-in-time 指数权重，并进一步验证相对真实基准的行业配置、行业内选股、风格暴露和个股残差。
