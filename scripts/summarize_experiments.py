@@ -91,6 +91,8 @@ def summarize_one_experiment(name: str, path: Path) -> list[dict[str, Any]]:
         summary = pd.read_csv(summary_path)
         if "factor_set" in summary.columns:
             return summarize_factor_set_comparison(name, path, summary)
+        if is_parameter_grid_summary(summary):
+            return summarize_parameter_grid(name, path, summary)
         if "period" in summary.columns:
             return [summarize_walk_forward(name, path, summary)]
 
@@ -162,6 +164,33 @@ def summarize_factor_set_comparison(name: str, path: Path, summary: pd.DataFrame
             "status": "ok",
         }
         for column, value in source_row.items():
+            if column not in row:
+                row[column] = value
+        rows.append(row)
+    return rows
+
+
+def is_parameter_grid_summary(summary: pd.DataFrame) -> bool:
+    return {"name", "period", "weighting", "top_n"}.issubset(summary.columns)
+
+
+def summarize_parameter_grid(name: str, path: Path, summary: pd.DataFrame) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    for _, source_row in summary.iterrows():
+        variant = str(source_row["name"])
+        period = str(source_row.get("period", "full"))
+        row: dict[str, Any] = {
+            "experiment": f"{name}:{variant}:{period}",
+            "experiment_group": name,
+            "variant": variant,
+            "period": period,
+            "source_path": str(path),
+            "source_type": "parameter_grid",
+            "status": "ok",
+        }
+        for column, value in source_row.items():
+            if column == "name":
+                continue
             if column not in row:
                 row[column] = value
         rows.append(row)
@@ -452,6 +481,7 @@ def render_experiment_report(summary: pd.DataFrame, top: pd.DataFrame) -> str:
             "- Prefer validation-period information ratio and Sharpe when available; full-sample metrics are supporting context.",
             "- Compare turnover, blocked turnover, gross exposure, and unstable factor counts before treating a higher return as better.",
             "- Factor-set comparison rows are expanded by factor_set and period so train/validation/full behavior can be inspected separately.",
+            "- Parameter-grid rows are expanded by variant and period so optimization constraints can be compared without collapsing variants.",
             "- Attribution rows surface top style contributors and attribution_gap diagnostics; large gaps usually mean incomplete style exposure coverage.",
             "- Research audit rows surface fail/warn counts and the highest-severity finding so data-readiness issues can be compared with performance outputs.",
             "",
@@ -465,6 +495,7 @@ def display_columns(frame: pd.DataFrame) -> list[str]:
         "experiment",
         "source_type",
         "period",
+        "variant",
         "factor_set",
         "validation_relative_information_ratio",
         "relative_information_ratio",
@@ -476,6 +507,20 @@ def display_columns(frame: pd.DataFrame) -> list[str]:
         "strategy_max_drawdown",
         "strategy_avg_daily_buy_turnover",
         "strategy_avg_blocked_buy_turnover",
+        "weighting",
+        "turnover_buffer",
+        "max_turnover",
+        "top_n",
+        "max_weight",
+        "constraints_enabled",
+        "industry_max_weight",
+        "industry_active_weight_limit",
+        "board_max_weight",
+        "board_active_weight_limit",
+        "style_exposure_limits",
+        "avg_effective_names",
+        "avg_max_industry_weight",
+        "avg_max_board_weight",
         "high_risk_unstable_factor_count",
         "best_validation_factor",
         "best_factor",

@@ -1672,6 +1672,34 @@ class ExperimentSummaryTests(unittest.TestCase):
         self.assertEqual(all_row["source_type"], "factor_set_comparison")
         self.assertAlmostEqual(float(all_row["relative_information_ratio"]), 0.45)
 
+    def test_summarize_experiments_expands_parameter_grid_rows(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            grid = root / "grid"
+            grid.mkdir()
+            (grid / "summary.csv").write_text(
+                "name,period,weighting,turnover_buffer,max_turnover,top_n,max_weight,constraints_enabled,"
+                "industry_max_weight,board_max_weight,style_exposure_limits,strategy_sharpe,relative_information_ratio\n"
+                "equal_top10,validation,equal,0.0,,10,0.10,False,,,none,0.80,0.30\n"
+                "optimized_top10,validation,optimized,0.15,0.40,10,0.10,True,0.40,0.80,mom_12_1=0.8,1.10,0.50\n"
+                "optimized_top10,full,optimized,0.15,0.40,10,0.10,True,0.40,0.80,mom_12_1=0.8,1.00,0.45\n",
+                encoding="utf-8",
+            )
+
+            summary = summarize_experiments([("grid", grid)])
+            report = render_experiment_report(summary, summary)
+
+        self.assertEqual(len(summary), 3)
+        self.assertIn("grid:optimized_top10:validation", summary["experiment"].tolist())
+        validation = summary.loc[summary["experiment"] == "grid:optimized_top10:validation"].iloc[0]
+        self.assertEqual(validation["source_type"], "parameter_grid")
+        self.assertEqual(validation["variant"], "optimized_top10")
+        self.assertEqual(validation["period"], "validation")
+        self.assertEqual(validation["weighting"], "optimized")
+        self.assertEqual(int(validation["top_n"]), 10)
+        self.assertAlmostEqual(float(validation["relative_information_ratio"]), 0.50)
+        self.assertIn("variant", report)
+
     def test_summarize_experiments_reads_research_audit_outputs(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)
