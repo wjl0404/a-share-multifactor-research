@@ -1692,6 +1692,13 @@ class ExperimentSummaryTests(unittest.TestCase):
                 "workflow,data audit skipped,info,1,skipped,,Synthetic skip\n",
                 encoding="utf-8",
             )
+            (audit / "manifest.csv").write_text(
+                "step,status,reason,command,out_dir,returncode,elapsed_seconds,stdout_file,stderr_file\n"
+                "data_audit,skipped,synthetic skip,,out/data,,,,\n"
+                "eligibility_audit,passed,,python eligibility,out/eligibility,0,2.5,stdout.txt,stderr.txt\n"
+                "factor_coverage_audit,failed,,python coverage,out/coverage,1,3.0,stdout.txt,stderr.txt\n",
+                encoding="utf-8",
+            )
 
             summary = summarize_experiments([("audit", audit)])
             report = render_experiment_report(summary, summary)
@@ -1707,6 +1714,14 @@ class ExperimentSummaryTests(unittest.TestCase):
         self.assertEqual(row["audit_top_status"], "fail")
         self.assertEqual(row["audit_top_area"], "eligibility")
         self.assertEqual(row["audit_top_check"], "latest eligible names")
+        self.assertEqual(int(row["audit_step_count"]), 3)
+        self.assertEqual(int(row["audit_step_passed_count"]), 1)
+        self.assertEqual(int(row["audit_step_failed_count"]), 1)
+        self.assertEqual(int(row["audit_step_skipped_count"]), 1)
+        self.assertEqual(row["audit_failed_steps"], "factor_coverage_audit")
+        self.assertEqual(row["audit_skipped_steps"], "data_audit")
+        self.assertAlmostEqual(float(row["audit_total_elapsed_seconds"]), 5.5)
+        self.assertAlmostEqual(float(row["audit_max_step_elapsed_seconds"]), 3.0)
         self.assertIn("audit_fail_count", report)
 
     def test_summarize_experiments_reads_attribution_outputs(self) -> None:

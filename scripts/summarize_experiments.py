@@ -116,6 +116,9 @@ def summarize_one_experiment(name: str, path: Path) -> list[dict[str, Any]]:
     research_audit_path = path / "research_audit_summary.csv"
     if research_audit_path.exists():
         row.update(read_research_audit_summary(research_audit_path))
+        manifest_path = path / "manifest.csv"
+        if manifest_path.exists():
+            row.update(read_research_audit_manifest(manifest_path))
         row["source_type"] = "research_audit"
     if len(row) == 4:
         row["status"] = "unrecognized"
@@ -224,6 +227,27 @@ def read_research_audit_summary(path: Path) -> dict[str, Any]:
         out["audit_top_area"] = top.get("area")
         out["audit_top_check"] = top.get("check")
         out["audit_top_detail"] = top.get("detail")
+    return out
+
+
+def read_research_audit_manifest(path: Path) -> dict[str, Any]:
+    frame = pd.read_csv(path)
+    if frame.empty or "step" not in frame.columns:
+        return {}
+    out: dict[str, Any] = {"audit_step_count": int(len(frame))}
+    if "status" in frame:
+        statuses = frame["status"].astype(str).str.lower().str.strip()
+        for status in ["passed", "failed", "skipped"]:
+            out[f"audit_step_{status}_count"] = int((statuses == status).sum())
+        for status, target in [("failed", "audit_failed_steps"), ("skipped", "audit_skipped_steps")]:
+            steps = frame.loc[statuses == status, "step"].astype(str).tolist()
+            if steps:
+                out[target] = ";".join(steps)
+    if "elapsed_seconds" in frame:
+        elapsed = pd.to_numeric(frame["elapsed_seconds"], errors="coerce").dropna()
+        if not elapsed.empty:
+            out["audit_total_elapsed_seconds"] = float(elapsed.sum())
+            out["audit_max_step_elapsed_seconds"] = float(elapsed.max())
     return out
 
 
@@ -464,6 +488,14 @@ def display_columns(frame: pd.DataFrame) -> list[str]:
         "audit_top_area",
         "audit_top_check",
         "audit_top_detail",
+        "audit_step_count",
+        "audit_step_passed_count",
+        "audit_step_failed_count",
+        "audit_step_skipped_count",
+        "audit_failed_steps",
+        "audit_skipped_steps",
+        "audit_total_elapsed_seconds",
+        "audit_max_step_elapsed_seconds",
         "relative_style_top_factor",
         "relative_style_total_contribution",
         "relative_style_residual_top_symbol",
