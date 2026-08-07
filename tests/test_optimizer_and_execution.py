@@ -1962,6 +1962,9 @@ class AttributionTests(unittest.TestCase):
         self.assertIn("relative_style_daily_model_attribution", outputs)
         self.assertIn("relative_style_daily_residual_contribution", outputs)
         self.assertIn("relative_style_residual_contribution_summary", outputs)
+        residual_summary = outputs["relative_style_residual_contribution_summary"]
+        self.assertIn("industry", residual_summary.columns)
+        self.assertIn("board", residual_summary.columns)
         self.assertAlmostEqual(float(outputs["relative_style_daily_model_attribution"].loc[dates[1], "actual_active_return"]), 0.07)
 
     def test_model_reconciliation_summary_reports_attribution_gaps(self) -> None:
@@ -1997,6 +2000,7 @@ class AttributionTests(unittest.TestCase):
         outputs = {
             "daily_position_contribution": pd.DataFrame({"A": [0.01]}, index=dates),
             "style_contribution_summary": pd.DataFrame({"total_contribution": [0.10]}, index=pd.Index(["mom_12_1"])),
+            "style_residual_contribution_summary": pd.DataFrame({"total_contribution": [0.05]}, index=pd.Index(["600519.SH"])),
             "relative_industry_summary": pd.DataFrame({"total_active": [0.20]}, index=pd.Index(["Banks"])),
         }
 
@@ -2004,10 +2008,12 @@ class AttributionTests(unittest.TestCase):
             paths = save_attribution_outputs(outputs, tmpdir)
             daily_header = paths["daily_position_contribution"].read_text(encoding="utf-8").splitlines()[0]
             style_header = paths["style_contribution_summary"].read_text(encoding="utf-8").splitlines()[0]
+            residual_header = paths["style_residual_contribution_summary"].read_text(encoding="utf-8").splitlines()[0]
             industry_header = paths["relative_industry_summary"].read_text(encoding="utf-8").splitlines()[0]
 
         self.assertEqual(daily_header, "Date,A")
         self.assertEqual(style_header, "factor,total_contribution")
+        self.assertEqual(residual_header, "symbol,total_contribution")
         self.assertEqual(industry_header, "group,total_active")
 
 

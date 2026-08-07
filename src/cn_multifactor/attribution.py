@@ -37,18 +37,17 @@ def compute_return_attribution(
         "board_contribution_summary": summarize_contribution(board_contribution, board_exposure),
     }
     if style_factors:
-        outputs.update(compute_style_return_attribution(returns, aligned_weights, style_factors))
+        style_outputs = compute_style_return_attribution(returns, aligned_weights, style_factors)
+        enrich_symbol_summary_outputs(style_outputs, metadata)
+        outputs.update(style_outputs)
     if benchmark_weights is not None:
         aligned_benchmark = benchmark_weights.reindex(index=returns.index, columns=returns.columns).fillna(0.0)
         outputs.update(prefix_outputs("relative_industry", compute_relative_group_attribution(returns, aligned_weights, aligned_benchmark, metadata, "industry")))
         outputs.update(prefix_outputs("relative_board", compute_relative_group_attribution(returns, aligned_weights, aligned_benchmark, metadata, "board")))
         if style_factors:
-            outputs.update(
-                prefix_outputs(
-                    "relative_style",
-                    compute_relative_style_attribution(returns, aligned_weights, aligned_benchmark, style_factors),
-                )
-            )
+            relative_style_outputs = compute_relative_style_attribution(returns, aligned_weights, aligned_benchmark, style_factors)
+            enrich_symbol_summary_outputs(relative_style_outputs, metadata)
+            outputs.update(prefix_outputs("relative_style", relative_style_outputs))
     return outputs
 
 
@@ -587,6 +586,23 @@ def summarize_symbol_contribution(contribution: pd.DataFrame) -> pd.DataFrame:
     ).sort_values("total_contribution", ascending=False)
 
 
+def enrich_symbol_summary_outputs(outputs: dict[str, pd.DataFrame], metadata: pd.DataFrame) -> None:
+    for key in ["style_residual_contribution_summary", "residual_contribution_summary"]:
+        if key in outputs:
+            outputs[key] = add_symbol_metadata(outputs[key], metadata)
+
+
+def add_symbol_metadata(summary: pd.DataFrame, metadata: pd.DataFrame) -> pd.DataFrame:
+    if summary.empty or metadata.empty:
+        return summary
+    out = summary.copy()
+    available = [column for column in ["name", "industry", "board"] if column in metadata.columns]
+    if not available:
+        return out
+    symbol_metadata = metadata.reindex(out.index)[available]
+    return pd.concat([symbol_metadata, out], axis=1)
+
+
 def empty_style_model_row(date: pd.Timestamp) -> pd.Series:
     return pd.Series(
         {
@@ -641,6 +657,8 @@ def save_attribution_outputs(outputs: dict[str, pd.DataFrame], out_dir: str | Pa
 def attribution_index_label(name: str, frame: pd.DataFrame) -> str:
     if frame.index.name is not None:
         return str(frame.index.name)
+    if name.endswith("residual_contribution_summary"):
+        return "symbol"
     if name in {"style_contribution_summary", "relative_style_summary"}:
         return "factor"
     if name.startswith("average_") or name.endswith("_summary"):
