@@ -43,7 +43,7 @@
 - `scripts/run_attribution.py`：行业、板块和风格收益贡献归因。
 - `scripts/run_parameter_grid.py`：对选股数量、单票上限、行业上限、板块上限做参数网格，并保存运行 manifest。
 - `scripts/run_factor_set_comparison.py`：对比 price、quality、value、growth、fundamental、all 等因子组。
-- `scripts/summarize_experiments.py`：汇总已有 backtest、walk-forward、factor diagnostics、factor-set/parameter-grid comparison、research audit、attribution 输出，生成实验对比表和报告。
+- `scripts/summarize_experiments.py`：汇总已有 backtest、walk-forward、factor diagnostics、factor-set/parameter-grid/universe comparison、research audit、attribution 输出，生成实验对比表和报告。
 - `scripts/run_universe_comparison.py`：对比当前静态股票池、历史成员全集和 PIT 股票池过滤的回测差异。
 - `scripts/normalize_universe_pit.py`：把供应商历史成分股 CSV 标准化成项目使用的 PIT 格式。
 - `scripts/run_data_audit.py`：审计价格 CSV、交易状态文件和股票池覆盖情况。
@@ -275,10 +275,10 @@ python scripts/run_factor_set_comparison.py --config configs/a_share_multifactor
 已有多个实验输出后，可以统一汇总：
 
 ```powershell
-python scripts/summarize_experiments.py --experiment baseline=outputs/latest --experiment optimized=outputs/latest_optimized --experiment walk=outputs/walk_forward --experiment factors=outputs/factor_diagnostics_ranked_smoke --experiment factor_sets=outputs/factor_set_comparison_smoke --experiment grid=outputs/parameter_grid --experiment audit=outputs/research_audit_smoke --out-dir outputs/experiment_summary_smoke
+python scripts/summarize_experiments.py --experiment baseline=outputs/latest --experiment optimized=outputs/latest_optimized --experiment walk=outputs/walk_forward --experiment factors=outputs/factor_diagnostics_ranked_smoke --experiment factor_sets=outputs/factor_set_comparison_smoke --experiment grid=outputs/parameter_grid --experiment universe=outputs/universe_comparison_smoke --experiment audit=outputs/research_audit_smoke --out-dir outputs/experiment_summary_smoke
 ```
 
-该脚本会读取已有目录，不重新跑回测。它能识别普通回测的 `metrics.csv`、walk-forward 的 `summary.csv`、因子诊断的 `factor_summary.csv` / `top_validation.csv` / `unstable_factors.csv`、因子组比较和参数网格的 `summary.csv`、research audit 的 `research_audit_summary.csv` / `manifest.csv`，以及 attribution 输出中的 `style_contribution_summary.csv` / `relative_style_summary.csv` / residual summary / `*_model_attribution.csv` / `model_reconciliation_summary.csv`。输出包括 `experiment_summary.csv`、`top_experiments.csv` 和 `experiment_report.md`。排序优先使用验证期 `relative_information_ratio`，再看 Sharpe、全样本信息比率等指标；参数网格会按 `variant + period` 展开成多行，避免多个配置互相覆盖，并从 `manifest.json` 提取 variant 数、row 数、period、top-k、synthetic 标记和基准权重来源；报告也会提示不要只看收益，还要同时比较换手、blocked turnover、gross exposure、不稳定因子数量、审计 fail/warn 数、审计步骤状态/耗时、风格归因闭合误差，以及 top residual/selection 股票的名称、行业和板块。
+该脚本会读取已有目录，不重新跑回测。它能识别普通回测的 `metrics.csv`、walk-forward 的 `summary.csv`、因子诊断的 `factor_summary.csv` / `top_validation.csv` / `unstable_factors.csv`、因子组比较、参数网格和 universe comparison 的 `summary.csv`、research audit 的 `research_audit_summary.csv` / `manifest.csv`，以及 attribution 输出中的 `style_contribution_summary.csv` / `relative_style_summary.csv` / residual summary / `*_model_attribution.csv` / `model_reconciliation_summary.csv`。输出包括 `experiment_summary.csv`、`top_experiments.csv` 和 `experiment_report.md`。排序优先使用验证期 `relative_information_ratio`，再看 Sharpe、全样本信息比率等指标；参数网格和 universe comparison 都会按 `variant + period` 展开成多行，避免多个配置互相覆盖，并从 parameter grid 的 `manifest.json` 提取 variant 数、row 数、period、top-k、synthetic 标记和基准权重来源；报告也会提示不要只看收益，还要同时比较换手、blocked turnover、gross exposure、不稳定因子数量、股票池差异、审计 fail/warn 数、审计步骤状态/耗时、风格归因闭合误差，以及 top residual/selection 股票的名称、行业和板块。
 
 如果价格 CSV 没有提供真实 `LimitUp` / `LimitDown` 字段，框架会用配置中的涨跌停规则估算：
 

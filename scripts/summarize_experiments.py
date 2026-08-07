@@ -94,6 +94,8 @@ def summarize_one_experiment(name: str, path: Path) -> list[dict[str, Any]]:
             return summarize_factor_set_comparison(name, path, summary)
         if is_parameter_grid_summary(summary):
             return summarize_parameter_grid(name, path, summary)
+        if is_universe_comparison_summary(summary):
+            return summarize_universe_comparison(name, path, summary)
         if "period" in summary.columns:
             return [summarize_walk_forward(name, path, summary)]
 
@@ -229,6 +231,31 @@ def read_parameter_grid_manifest(path: Path) -> dict[str, Any]:
     if isinstance(output_files, dict):
         out["grid_output_file_count"] = int(len(output_files))
     return out
+
+
+def is_universe_comparison_summary(summary: pd.DataFrame) -> bool:
+    return {"variant", "period", "loaded_symbols", "avg_eligible_names"}.issubset(summary.columns)
+
+
+def summarize_universe_comparison(name: str, path: Path, summary: pd.DataFrame) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    for _, source_row in summary.iterrows():
+        variant = str(source_row["variant"])
+        period = str(source_row.get("period", "full"))
+        row: dict[str, Any] = {
+            "experiment": f"{name}:{variant}:{period}",
+            "experiment_group": name,
+            "variant": variant,
+            "period": period,
+            "source_path": str(path),
+            "source_type": "universe_comparison",
+            "status": "ok",
+        }
+        for column, value in source_row.items():
+            if column not in row:
+                row[column] = value
+        rows.append(row)
+    return rows
 
 
 def read_factor_diagnostics(path: Path) -> dict[str, Any]:
@@ -516,6 +543,7 @@ def render_experiment_report(summary: pd.DataFrame, top: pd.DataFrame) -> str:
             "- Compare turnover, blocked turnover, gross exposure, and unstable factor counts before treating a higher return as better.",
             "- Factor-set comparison rows are expanded by factor_set and period so train/validation/full behavior can be inspected separately.",
             "- Parameter-grid rows are expanded by variant and period so optimization constraints can be compared without collapsing variants.",
+            "- Universe-comparison rows are expanded by variant and period so PIT universe effects can be inspected separately.",
             "- Attribution rows surface top style contributors and attribution_gap diagnostics; large gaps usually mean incomplete style exposure coverage.",
             "- Research audit rows surface fail/warn counts and the highest-severity finding so data-readiness issues can be compared with performance outputs.",
             "",
@@ -555,6 +583,14 @@ def display_columns(frame: pd.DataFrame) -> list[str]:
         "avg_effective_names",
         "avg_max_industry_weight",
         "avg_max_board_weight",
+        "loaded_symbols",
+        "avg_eligible_names",
+        "avg_eligible_names_delta_vs_current_static",
+        "avg_target_names",
+        "avg_actual_names",
+        "strategy_cagr_delta_vs_current_static",
+        "strategy_sharpe_delta_vs_current_static",
+        "relative_information_ratio_delta_vs_current_static",
         "grid_variant_count",
         "grid_row_count",
         "grid_periods",

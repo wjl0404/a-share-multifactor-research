@@ -1762,6 +1762,35 @@ class ExperimentSummaryTests(unittest.TestCase):
         self.assertEqual(int(validation["grid_output_file_count"]), 2)
         self.assertIn("variant", report)
 
+    def test_summarize_experiments_expands_universe_comparison_rows(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            comparison = root / "universe"
+            comparison.mkdir()
+            (comparison / "summary.csv").write_text(
+                "variant,period,description,loaded_symbols,avg_eligible_names,avg_target_names,avg_actual_names,"
+                "strategy_cagr,strategy_sharpe,relative_information_ratio,"
+                "avg_eligible_names_delta_vs_current_static,strategy_cagr_delta_vs_current_static\n"
+                "current_static,validation,Current static universe,20,15,10,9,0.05,0.80,0.30,0.0,0.0\n"
+                "pit_aware,validation,PIT-aware universe,35,18,10,9,0.07,1.00,0.45,3.0,0.02\n"
+                "pit_aware,full,PIT-aware universe,35,16,10,9,0.06,0.90,0.40,2.0,0.01\n",
+                encoding="utf-8",
+            )
+
+            summary = summarize_experiments([("universe", comparison)])
+            report = render_experiment_report(summary, summary)
+
+        self.assertEqual(len(summary), 3)
+        self.assertIn("universe:pit_aware:validation", summary["experiment"].tolist())
+        validation = summary.loc[summary["experiment"] == "universe:pit_aware:validation"].iloc[0]
+        self.assertEqual(validation["source_type"], "universe_comparison")
+        self.assertEqual(validation["variant"], "pit_aware")
+        self.assertEqual(validation["period"], "validation")
+        self.assertEqual(int(validation["loaded_symbols"]), 35)
+        self.assertAlmostEqual(float(validation["avg_eligible_names_delta_vs_current_static"]), 3.0)
+        self.assertAlmostEqual(float(validation["strategy_cagr_delta_vs_current_static"]), 0.02)
+        self.assertIn("loaded_symbols", report)
+
     def test_summarize_experiments_reads_research_audit_outputs(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)
