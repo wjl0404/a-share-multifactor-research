@@ -317,6 +317,7 @@ def compute_style_return_attribution(
     factor_return_rows = []
     exposure_rows = []
     contribution_rows = []
+    residual_contribution_rows = []
     model_rows = []
 
     for date in returns.index:
@@ -329,6 +330,7 @@ def compute_style_return_attribution(
             factor_return_rows.append(pd.Series(index=style_names, dtype=float, name=date))
             exposure_rows.append(pd.Series(index=style_names, dtype=float, name=date))
             contribution_rows.append(pd.Series(index=style_names, dtype=float, name=date))
+            residual_contribution_rows.append(pd.Series(0.0, index=returns.columns, name=date))
             model_rows.append(empty_style_model_row(date))
             continue
 
@@ -344,7 +346,8 @@ def compute_style_return_attribution(
         style_contribution = portfolio_style_exposure * factor_returns
         fitted = pd.Series(design @ coefficients, index=regression_frame.index)
         residual = regression_frame["return"] - fitted
-        residual_contribution = float((day_weights * residual).sum())
+        residual_by_symbol = (day_weights * residual).reindex(returns.columns).fillna(0.0)
+        residual_contribution = float(residual_by_symbol.sum())
         gross_exposure = float(day_weights.sum())
         intercept_contribution = gross_exposure * intercept
         style_total = float(style_contribution.sum())
@@ -357,6 +360,7 @@ def compute_style_return_attribution(
         factor_return_rows.append(factor_returns)
         exposure_rows.append(portfolio_style_exposure.rename(date))
         contribution_rows.append(style_contribution.rename(date))
+        residual_contribution_rows.append(residual_by_symbol.rename(date))
         model_rows.append(
             pd.Series(
                 {
@@ -380,6 +384,7 @@ def compute_style_return_attribution(
     factor_returns = pd.DataFrame(factor_return_rows, index=returns.index)
     style_exposure = pd.DataFrame(exposure_rows, index=returns.index)
     style_contribution = pd.DataFrame(contribution_rows, index=returns.index)
+    residual_contribution = pd.DataFrame(residual_contribution_rows, index=returns.index).reindex(columns=returns.columns)
     style_model = pd.DataFrame(model_rows, index=returns.index)
     return {
         "daily_style_factor_returns": factor_returns,
@@ -387,6 +392,9 @@ def compute_style_return_attribution(
         "daily_style_contribution": style_contribution,
         "cumulative_style_contribution": style_contribution.cumsum(),
         "style_contribution_summary": summarize_style_contribution(style_contribution, style_exposure, factor_returns),
+        "daily_style_residual_contribution": residual_contribution,
+        "cumulative_style_residual_contribution": residual_contribution.cumsum(),
+        "style_residual_contribution_summary": summarize_symbol_contribution(residual_contribution),
         "daily_style_model_attribution": style_model,
     }
 
@@ -405,6 +413,7 @@ def compute_relative_style_attribution(
     benchmark_exposure_rows = []
     active_exposure_rows = []
     contribution_rows = []
+    residual_contribution_rows = []
     model_rows = []
 
     for date in returns.index:
@@ -419,6 +428,7 @@ def compute_relative_style_attribution(
             benchmark_exposure_rows.append(pd.Series(index=style_names, dtype=float, name=date))
             active_exposure_rows.append(pd.Series(index=style_names, dtype=float, name=date))
             contribution_rows.append(pd.Series(index=style_names, dtype=float, name=date))
+            residual_contribution_rows.append(pd.Series(0.0, index=returns.columns, name=date))
             model_rows.append(empty_relative_style_model_row(date))
             continue
 
@@ -438,7 +448,8 @@ def compute_relative_style_attribution(
         style_contribution = active_style_exposure * factor_returns
         fitted = pd.Series(design @ coefficients, index=regression_frame.index)
         residual = regression_frame["return"] - fitted
-        residual_contribution = float((active_weights * residual).sum())
+        residual_by_symbol = (active_weights * residual).reindex(returns.columns).fillna(0.0)
+        residual_contribution = float(residual_by_symbol.sum())
         active_gross_exposure = float(active_weights.sum())
         intercept_contribution = active_gross_exposure * intercept
         style_total = float(style_contribution.sum())
@@ -455,6 +466,7 @@ def compute_relative_style_attribution(
         benchmark_exposure_rows.append(benchmark_style_exposure.rename(date))
         active_exposure_rows.append(active_style_exposure.rename(date))
         contribution_rows.append(style_contribution.rename(date))
+        residual_contribution_rows.append(residual_by_symbol.rename(date))
         model_rows.append(
             pd.Series(
                 {
@@ -480,6 +492,7 @@ def compute_relative_style_attribution(
     benchmark_exposure = pd.DataFrame(benchmark_exposure_rows, index=returns.index)
     active_exposure = pd.DataFrame(active_exposure_rows, index=returns.index)
     style_contribution = pd.DataFrame(contribution_rows, index=returns.index)
+    residual_contribution = pd.DataFrame(residual_contribution_rows, index=returns.index).reindex(columns=returns.columns)
     style_model = pd.DataFrame(model_rows, index=returns.index)
     return {
         "daily_factor_returns": factor_returns,
@@ -488,6 +501,9 @@ def compute_relative_style_attribution(
         "active_exposure": active_exposure,
         "daily_contribution": style_contribution,
         "cumulative_contribution": style_contribution.cumsum(),
+        "daily_residual_contribution": residual_contribution,
+        "cumulative_residual_contribution": residual_contribution.cumsum(),
+        "residual_contribution_summary": summarize_symbol_contribution(residual_contribution),
         "summary": summarize_relative_style_contribution(
             style_contribution,
             portfolio_exposure,
@@ -544,6 +560,29 @@ def summarize_relative_style_contribution(
             "latest_active_exposure": active_exposure.iloc[-1],
             "average_factor_return": factor_returns.mean(),
             "factor_return_vol": factor_returns.std(ddof=0),
+        }
+    ).sort_values("total_contribution", ascending=False)
+
+
+def summarize_symbol_contribution(contribution: pd.DataFrame) -> pd.DataFrame:
+    if contribution.empty:
+        return pd.DataFrame(
+            columns=[
+                "total_contribution",
+                "average_daily_contribution",
+                "average_contribution_when_active",
+                "active_days",
+                "latest_contribution",
+            ]
+        )
+    active = contribution.abs() > 1e-12
+    return pd.DataFrame(
+        {
+            "total_contribution": contribution.sum(),
+            "average_daily_contribution": contribution.mean(),
+            "average_contribution_when_active": contribution.where(active).mean(),
+            "active_days": active.sum(),
+            "latest_contribution": contribution.iloc[-1],
         }
     ).sort_values("total_contribution", ascending=False)
 

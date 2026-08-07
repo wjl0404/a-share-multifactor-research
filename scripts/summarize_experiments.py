@@ -64,6 +64,8 @@ def looks_like_experiment_dir(path: Path) -> bool:
             (path / "style_contribution_summary.csv").exists(),
             (path / "relative_style_summary.csv").exists(),
             (path / "daily_style_model_attribution.csv").exists(),
+            (path / "style_residual_contribution_summary.csv").exists(),
+            (path / "relative_style_residual_contribution_summary.csv").exists(),
         ]
     )
 
@@ -201,6 +203,12 @@ def read_attribution_outputs(path: Path) -> dict[str, Any]:
     relative_style_summary_path = path / "relative_style_summary.csv"
     if relative_style_summary_path.exists():
         out.update(read_style_summary(relative_style_summary_path, prefix="relative_style"))
+    style_residual_summary_path = path / "style_residual_contribution_summary.csv"
+    if style_residual_summary_path.exists():
+        out.update(read_symbol_contribution_summary(style_residual_summary_path, prefix="style_residual"))
+    relative_style_residual_summary_path = path / "relative_style_residual_contribution_summary.csv"
+    if relative_style_residual_summary_path.exists():
+        out.update(read_symbol_contribution_summary(relative_style_residual_summary_path, prefix="relative_style_residual"))
     style_model_path = path / "daily_style_model_attribution.csv"
     if style_model_path.exists():
         out.update(read_model_reconciliation(style_model_path, prefix="style"))
@@ -214,6 +222,8 @@ def read_attribution_outputs(path: Path) -> dict[str, Any]:
                 for file_name in [
                     "style_contribution_summary.csv",
                     "relative_style_summary.csv",
+                    "style_residual_contribution_summary.csv",
+                    "relative_style_residual_contribution_summary.csv",
                     "daily_style_model_attribution.csv",
                     "relative_style_daily_model_attribution.csv",
                 ]
@@ -238,6 +248,24 @@ def read_style_summary(path: Path, prefix: str) -> dict[str, Any]:
         "latest_active_exposure",
         "average_factor_return",
         "factor_return_vol",
+    ]:
+        if column in top:
+            out[f"{prefix}_{column}"] = top[column]
+    return out
+
+
+def read_symbol_contribution_summary(path: Path, prefix: str) -> dict[str, Any]:
+    frame = pd.read_csv(path)
+    if frame.empty:
+        return {}
+    top = frame.iloc[0]
+    out: dict[str, Any] = {f"{prefix}_top_symbol": top.get(frame.columns[0])}
+    for column in [
+        "total_contribution",
+        "average_daily_contribution",
+        "average_contribution_when_active",
+        "active_days",
+        "latest_contribution",
     ]:
         if column in top:
             out[f"{prefix}_{column}"] = top[column]
@@ -366,9 +394,13 @@ def display_columns(frame: pd.DataFrame) -> list[str]:
         "best_factor",
         "relative_style_top_factor",
         "relative_style_total_contribution",
+        "relative_style_residual_top_symbol",
+        "relative_style_residual_total_contribution",
         "relative_style_max_abs_attribution_gap",
         "style_top_factor",
         "style_total_contribution",
+        "style_residual_top_symbol",
+        "style_residual_total_contribution",
         "style_max_abs_attribution_gap",
     ]
     return [column for column in candidates if column in frame.columns]

@@ -1672,6 +1672,11 @@ class ExperimentSummaryTests(unittest.TestCase):
                 "trend_120,0.30,-0.40\n",
                 encoding="utf-8",
             )
+            (attribution / "relative_style_residual_contribution_summary.csv").write_text(
+                "Date,total_contribution,latest_contribution\n"
+                "600519.SH,0.04,0.002\n",
+                encoding="utf-8",
+            )
             (attribution / "relative_style_daily_model_attribution.csv").write_text(
                 "Date,actual_active_return,attributed_active_return,attribution_gap\n"
                 "2024-01-01,0.01,0.01,0.0\n"
@@ -1685,6 +1690,8 @@ class ExperimentSummaryTests(unittest.TestCase):
         self.assertEqual(row["source_type"], "attribution")
         self.assertEqual(row["style_top_factor"], "mom_12_1")
         self.assertEqual(row["relative_style_top_factor"], "trend_120")
+        self.assertEqual(row["relative_style_residual_top_symbol"], "600519.SH")
+        self.assertAlmostEqual(float(row["relative_style_residual_total_contribution"]), 0.04)
         self.assertAlmostEqual(float(row["relative_style_max_abs_attribution_gap"]), 0.001)
         self.assertAlmostEqual(float(row["relative_style_latest_actual_active_return"]), 0.02)
 
@@ -1874,6 +1881,22 @@ class AttributionTests(unittest.TestCase):
         self.assertAlmostEqual(residual_contribution, 0.0)
         self.assertAlmostEqual(attribution_gap, 0.0)
 
+    def test_style_attribution_reports_symbol_residual_contributions(self) -> None:
+        dates = pd.to_datetime(["2024-01-01"])
+        returns = pd.DataFrame({"A": [0.00], "B": [0.02], "C": [0.00]}, index=dates)
+        weights = pd.DataFrame({"A": [0.20], "B": [0.50], "C": [0.30]}, index=dates)
+        style_factors = {"momentum": pd.DataFrame({"A": [-1.0], "B": [0.0], "C": [1.0]}, index=dates)}
+
+        outputs = compute_style_return_attribution(returns, weights, style_factors, min_obs=3)
+
+        residual_by_symbol = outputs["daily_style_residual_contribution"].loc[dates[0]]
+        model_residual = float(outputs["daily_style_model_attribution"].loc[dates[0], "residual_contribution"])
+        summary = outputs["style_residual_contribution_summary"]
+
+        self.assertAlmostEqual(float(residual_by_symbol.sum()), model_residual)
+        self.assertIn("B", summary.index)
+        self.assertAlmostEqual(float(summary.loc["B", "latest_contribution"]), float(residual_by_symbol.loc["B"]))
+
     def test_relative_style_attribution_decomposes_active_returns(self) -> None:
         dates = pd.to_datetime(["2024-01-01"])
         returns = pd.DataFrame({"A": [0.03], "B": [-0.01]}, index=dates)
@@ -1896,6 +1919,23 @@ class AttributionTests(unittest.TestCase):
         self.assertAlmostEqual(float(model["attributed_active_return"]), 0.02)
         self.assertAlmostEqual(float(model["attribution_gap"]), 0.0)
         self.assertAlmostEqual(float(model["model_error"]), 0.0)
+
+    def test_relative_style_attribution_reports_symbol_residual_contributions(self) -> None:
+        dates = pd.to_datetime(["2024-01-01"])
+        returns = pd.DataFrame({"A": [0.00], "B": [0.02], "C": [0.00]}, index=dates)
+        portfolio = pd.DataFrame({"A": [0.00], "B": [1.00], "C": [0.00]}, index=dates)
+        benchmark = pd.DataFrame({"A": [1 / 3], "B": [1 / 3], "C": [1 / 3]}, index=dates)
+        style_factors = {"momentum": pd.DataFrame({"A": [-1.0], "B": [0.0], "C": [1.0]}, index=dates)}
+
+        outputs = compute_relative_style_attribution(returns, portfolio, benchmark, style_factors, min_obs=3)
+
+        residual_by_symbol = outputs["daily_residual_contribution"].loc[dates[0]]
+        model_residual = float(outputs["daily_model_attribution"].loc[dates[0], "residual_contribution"])
+        summary = outputs["residual_contribution_summary"]
+
+        self.assertAlmostEqual(float(residual_by_symbol.sum()), model_residual)
+        self.assertIn("B", summary.index)
+        self.assertAlmostEqual(float(summary.loc["B", "latest_contribution"]), float(residual_by_symbol.loc["B"]))
 
     def test_return_attribution_emits_relative_style_outputs_when_benchmark_is_available(self) -> None:
         dates = pd.to_datetime(["2024-01-01", "2024-01-02"])
@@ -1920,6 +1960,8 @@ class AttributionTests(unittest.TestCase):
 
         self.assertIn("relative_style_summary", outputs)
         self.assertIn("relative_style_daily_model_attribution", outputs)
+        self.assertIn("relative_style_daily_residual_contribution", outputs)
+        self.assertIn("relative_style_residual_contribution_summary", outputs)
         self.assertAlmostEqual(float(outputs["relative_style_daily_model_attribution"].loc[dates[1], "actual_active_return"]), 0.07)
 
     def test_model_reconciliation_summary_reports_attribution_gaps(self) -> None:
