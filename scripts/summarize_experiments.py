@@ -61,6 +61,9 @@ def looks_like_experiment_dir(path: Path) -> bool:
             (path / "factor_summary.csv").exists(),
             (path / "factor_diagnostics" / "factor_summary.csv").exists(),
             (path / "full" / "metrics.csv").exists(),
+            (path / "style_contribution_summary.csv").exists(),
+            (path / "relative_style_summary.csv").exists(),
+            (path / "daily_style_model_attribution.csv").exists(),
         ]
     )
 
@@ -101,6 +104,11 @@ def summarize_one_experiment(name: str, path: Path) -> list[dict[str, Any]]:
         row.update(read_factor_diagnostics(path if (path / "factor_summary.csv").exists() else path / "factor_diagnostics"))
         if not metrics_path.exists() and not full_metrics_path.exists():
             row["source_type"] = "factor_diagnostics"
+    attribution = read_attribution_outputs(path)
+    if attribution:
+        row.update(attribution)
+        if not metrics_path.exists() and not full_metrics_path.exists() and not diagnostics_path.exists():
+            row["source_type"] = "attribution"
     if len(row) == 4:
         row["status"] = "unrecognized"
     return [row]
@@ -185,6 +193,83 @@ def read_factor_diagnostics(path: Path) -> dict[str, Any]:
     return out
 
 
+def read_attribution_outputs(path: Path) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    style_summary_path = path / "style_contribution_summary.csv"
+    if style_summary_path.exists():
+        out.update(read_style_summary(style_summary_path, prefix="style"))
+    relative_style_summary_path = path / "relative_style_summary.csv"
+    if relative_style_summary_path.exists():
+        out.update(read_style_summary(relative_style_summary_path, prefix="relative_style"))
+    style_model_path = path / "daily_style_model_attribution.csv"
+    if style_model_path.exists():
+        out.update(read_model_reconciliation(style_model_path, prefix="style"))
+    relative_style_model_path = path / "relative_style_daily_model_attribution.csv"
+    if relative_style_model_path.exists():
+        out.update(read_model_reconciliation(relative_style_model_path, prefix="relative_style"))
+    if out:
+        out["attribution_output_count"] = int(
+            sum(
+                1
+                for file_name in [
+                    "style_contribution_summary.csv",
+                    "relative_style_summary.csv",
+                    "daily_style_model_attribution.csv",
+                    "relative_style_daily_model_attribution.csv",
+                ]
+                if (path / file_name).exists()
+            )
+        )
+    return out
+
+
+def read_style_summary(path: Path, prefix: str) -> dict[str, Any]:
+    frame = pd.read_csv(path)
+    if frame.empty:
+        return {}
+    top = frame.iloc[0]
+    out: dict[str, Any] = {f"{prefix}_top_factor": top.get(frame.columns[0])}
+    for column in [
+        "total_contribution",
+        "average_daily_contribution",
+        "average_exposure",
+        "average_active_exposure",
+        "latest_exposure",
+        "latest_active_exposure",
+        "average_factor_return",
+        "factor_return_vol",
+    ]:
+        if column in top:
+            out[f"{prefix}_{column}"] = top[column]
+    return out
+
+
+def read_model_reconciliation(path: Path, prefix: str) -> dict[str, Any]:
+    frame = pd.read_csv(path)
+    if frame.empty or "attribution_gap" not in frame.columns:
+        return {}
+    gap = pd.to_numeric(frame["attribution_gap"], errors="coerce").dropna()
+    if gap.empty:
+        return {}
+    out: dict[str, Any] = {
+        f"{prefix}_model_observations": int(gap.count()),
+        f"{prefix}_max_abs_attribution_gap": float(gap.abs().max()),
+        f"{prefix}_mean_abs_attribution_gap": float(gap.abs().mean()),
+        f"{prefix}_latest_attribution_gap": float(gap.iloc[-1]),
+    }
+    for column in [
+        "actual_gross_return",
+        "attributed_gross_return",
+        "actual_active_return",
+        "attributed_active_return",
+    ]:
+        if column in frame:
+            values = pd.to_numeric(frame[column], errors="coerce").dropna()
+            if not values.empty:
+                out[f"{prefix}_latest_{column}"] = float(values.iloc[-1])
+    return out
+
+
 def sort_experiment_summary(summary: pd.DataFrame) -> pd.DataFrame:
     sort_candidates = [
         "validation_relative_information_ratio",
@@ -253,6 +338,7 @@ def render_experiment_report(summary: pd.DataFrame, top: pd.DataFrame) -> str:
             "- Prefer validation-period information ratio and Sharpe when available; full-sample metrics are supporting context.",
             "- Compare turnover, blocked turnover, gross exposure, and unstable factor counts before treating a higher return as better.",
             "- Factor-set comparison rows are expanded by factor_set and period so train/validation/full behavior can be inspected separately.",
+            "- Attribution rows surface top style contributors and attribution_gap diagnostics; large gaps usually mean incomplete style exposure coverage.",
             "",
         ]
     )
@@ -278,6 +364,12 @@ def display_columns(frame: pd.DataFrame) -> list[str]:
         "high_risk_unstable_factor_count",
         "best_validation_factor",
         "best_factor",
+        "relative_style_top_factor",
+        "relative_style_total_contribution",
+        "relative_style_max_abs_attribution_gap",
+        "style_top_factor",
+        "style_total_contribution",
+        "style_max_abs_attribution_gap",
     ]
     return [column for column in candidates if column in frame.columns]
 

@@ -42,6 +42,13 @@ def compute_return_attribution(
         aligned_benchmark = benchmark_weights.reindex(index=returns.index, columns=returns.columns).fillna(0.0)
         outputs.update(prefix_outputs("relative_industry", compute_relative_group_attribution(returns, aligned_weights, aligned_benchmark, metadata, "industry")))
         outputs.update(prefix_outputs("relative_board", compute_relative_group_attribution(returns, aligned_weights, aligned_benchmark, metadata, "board")))
+        if style_factors:
+            outputs.update(
+                prefix_outputs(
+                    "relative_style",
+                    compute_relative_style_attribution(returns, aligned_weights, aligned_benchmark, style_factors),
+                )
+            )
     return outputs
 
 
@@ -345,6 +352,7 @@ def compute_style_return_attribution(
         actual_gross_return = float((weights.loc[date].reindex(returns.columns).fillna(0.0) * returns.loc[date]).sum())
         modeled_universe_gross_return = float((day_weights * regression_frame["return"]).sum())
         uncovered_contribution = actual_gross_return - modeled_universe_gross_return
+        attributed_gross_return = modeled_gross_return + uncovered_contribution
 
         factor_return_rows.append(factor_returns)
         exposure_rows.append(portfolio_style_exposure.rename(date))
@@ -359,7 +367,9 @@ def compute_style_return_attribution(
                     "modeled_gross_return": modeled_gross_return,
                     "modeled_universe_gross_return": modeled_universe_gross_return,
                     "uncovered_contribution": uncovered_contribution,
+                    "attributed_gross_return": attributed_gross_return,
                     "actual_gross_return": actual_gross_return,
+                    "attribution_gap": actual_gross_return - attributed_gross_return,
                     "model_error": modeled_universe_gross_return - modeled_gross_return,
                     "regression_observations": len(regression_frame),
                 },
@@ -378,6 +388,113 @@ def compute_style_return_attribution(
         "cumulative_style_contribution": style_contribution.cumsum(),
         "style_contribution_summary": summarize_style_contribution(style_contribution, style_exposure, factor_returns),
         "daily_style_model_attribution": style_model,
+    }
+
+
+def compute_relative_style_attribution(
+    returns: pd.DataFrame,
+    portfolio_weights: pd.DataFrame,
+    benchmark_weights: pd.DataFrame,
+    style_factors: dict[str, pd.DataFrame],
+    min_obs: int | None = None,
+) -> dict[str, pd.DataFrame]:
+    style_names = list(style_factors)
+    min_obs = min_obs or max(len(style_names) + 2, 8)
+    factor_return_rows = []
+    portfolio_exposure_rows = []
+    benchmark_exposure_rows = []
+    active_exposure_rows = []
+    contribution_rows = []
+    model_rows = []
+
+    for date in returns.index:
+        exposure_frame = style_exposure_frame(style_factors, date, returns.columns)
+        row_returns = returns.loc[date].reindex(exposure_frame.index)
+        regression_frame = exposure_frame.copy()
+        regression_frame["return"] = row_returns
+        regression_frame = regression_frame.dropna()
+        if len(regression_frame) < min_obs:
+            factor_return_rows.append(pd.Series(index=style_names, dtype=float, name=date))
+            portfolio_exposure_rows.append(pd.Series(index=style_names, dtype=float, name=date))
+            benchmark_exposure_rows.append(pd.Series(index=style_names, dtype=float, name=date))
+            active_exposure_rows.append(pd.Series(index=style_names, dtype=float, name=date))
+            contribution_rows.append(pd.Series(index=style_names, dtype=float, name=date))
+            model_rows.append(empty_relative_style_model_row(date))
+            continue
+
+        y = regression_frame["return"].to_numpy(dtype=float)
+        x = regression_frame[style_names].to_numpy(dtype=float)
+        design = np.column_stack([np.ones(len(regression_frame)), x])
+        coefficients, *_ = np.linalg.lstsq(design, y, rcond=None)
+        intercept = float(coefficients[0])
+        factor_returns = pd.Series(coefficients[1:], index=style_names, dtype=float, name=date)
+
+        day_portfolio = portfolio_weights.loc[date].reindex(regression_frame.index).fillna(0.0)
+        day_benchmark = benchmark_weights.loc[date].reindex(regression_frame.index).fillna(0.0)
+        active_weights = day_portfolio - day_benchmark
+        portfolio_style_exposure = regression_frame[style_names].mul(day_portfolio, axis=0).sum()
+        benchmark_style_exposure = regression_frame[style_names].mul(day_benchmark, axis=0).sum()
+        active_style_exposure = portfolio_style_exposure - benchmark_style_exposure
+        style_contribution = active_style_exposure * factor_returns
+        fitted = pd.Series(design @ coefficients, index=regression_frame.index)
+        residual = regression_frame["return"] - fitted
+        residual_contribution = float((active_weights * residual).sum())
+        active_gross_exposure = float(active_weights.sum())
+        intercept_contribution = active_gross_exposure * intercept
+        style_total = float(style_contribution.sum())
+        modeled_active_return = intercept_contribution + style_total + residual_contribution
+        full_active_weights = portfolio_weights.loc[date].reindex(returns.columns).fillna(0.0)
+        full_active_weights = full_active_weights - benchmark_weights.loc[date].reindex(returns.columns).fillna(0.0)
+        actual_active_return = float((full_active_weights * returns.loc[date]).sum())
+        modeled_universe_active_return = float((active_weights * regression_frame["return"]).sum())
+        uncovered_active_return = actual_active_return - modeled_universe_active_return
+        attributed_active_return = modeled_active_return + uncovered_active_return
+
+        factor_return_rows.append(factor_returns)
+        portfolio_exposure_rows.append(portfolio_style_exposure.rename(date))
+        benchmark_exposure_rows.append(benchmark_style_exposure.rename(date))
+        active_exposure_rows.append(active_style_exposure.rename(date))
+        contribution_rows.append(style_contribution.rename(date))
+        model_rows.append(
+            pd.Series(
+                {
+                    "intercept_return": intercept,
+                    "intercept_contribution": intercept_contribution,
+                    "style_contribution": style_total,
+                    "residual_contribution": residual_contribution,
+                    "modeled_active_return": modeled_active_return,
+                    "modeled_universe_active_return": modeled_universe_active_return,
+                    "uncovered_active_return": uncovered_active_return,
+                    "attributed_active_return": attributed_active_return,
+                    "actual_active_return": actual_active_return,
+                    "attribution_gap": actual_active_return - attributed_active_return,
+                    "model_error": modeled_universe_active_return - modeled_active_return,
+                    "regression_observations": len(regression_frame),
+                },
+                name=date,
+            )
+        )
+
+    factor_returns = pd.DataFrame(factor_return_rows, index=returns.index)
+    portfolio_exposure = pd.DataFrame(portfolio_exposure_rows, index=returns.index)
+    benchmark_exposure = pd.DataFrame(benchmark_exposure_rows, index=returns.index)
+    active_exposure = pd.DataFrame(active_exposure_rows, index=returns.index)
+    style_contribution = pd.DataFrame(contribution_rows, index=returns.index)
+    style_model = pd.DataFrame(model_rows, index=returns.index)
+    return {
+        "daily_factor_returns": factor_returns,
+        "portfolio_exposure": portfolio_exposure,
+        "benchmark_exposure": benchmark_exposure,
+        "active_exposure": active_exposure,
+        "daily_contribution": style_contribution,
+        "cumulative_contribution": style_contribution.cumsum(),
+        "summary": summarize_relative_style_contribution(
+            style_contribution,
+            portfolio_exposure,
+            benchmark_exposure,
+            factor_returns,
+        ),
+        "daily_model_attribution": style_model,
     }
 
 
@@ -408,6 +525,29 @@ def summarize_style_contribution(
     ).sort_values("total_contribution", ascending=False)
 
 
+def summarize_relative_style_contribution(
+    contribution: pd.DataFrame,
+    portfolio_exposure: pd.DataFrame,
+    benchmark_exposure: pd.DataFrame,
+    factor_returns: pd.DataFrame,
+) -> pd.DataFrame:
+    active_exposure = portfolio_exposure - benchmark_exposure
+    return pd.DataFrame(
+        {
+            "total_contribution": contribution.sum(),
+            "average_daily_contribution": contribution.mean(),
+            "average_portfolio_exposure": portfolio_exposure.mean(),
+            "average_benchmark_exposure": benchmark_exposure.mean(),
+            "average_active_exposure": active_exposure.mean(),
+            "latest_portfolio_exposure": portfolio_exposure.iloc[-1],
+            "latest_benchmark_exposure": benchmark_exposure.iloc[-1],
+            "latest_active_exposure": active_exposure.iloc[-1],
+            "average_factor_return": factor_returns.mean(),
+            "factor_return_vol": factor_returns.std(ddof=0),
+        }
+    ).sort_values("total_contribution", ascending=False)
+
+
 def empty_style_model_row(date: pd.Timestamp) -> pd.Series:
     return pd.Series(
         {
@@ -418,7 +558,29 @@ def empty_style_model_row(date: pd.Timestamp) -> pd.Series:
             "modeled_gross_return": np.nan,
             "modeled_universe_gross_return": np.nan,
             "uncovered_contribution": np.nan,
+            "attributed_gross_return": np.nan,
             "actual_gross_return": np.nan,
+            "attribution_gap": np.nan,
+            "model_error": np.nan,
+            "regression_observations": 0,
+        },
+        name=date,
+    )
+
+
+def empty_relative_style_model_row(date: pd.Timestamp) -> pd.Series:
+    return pd.Series(
+        {
+            "intercept_return": np.nan,
+            "intercept_contribution": np.nan,
+            "style_contribution": np.nan,
+            "residual_contribution": np.nan,
+            "modeled_active_return": np.nan,
+            "modeled_universe_active_return": np.nan,
+            "uncovered_active_return": np.nan,
+            "attributed_active_return": np.nan,
+            "actual_active_return": np.nan,
+            "attribution_gap": np.nan,
             "model_error": np.nan,
             "regression_observations": 0,
         },
@@ -432,6 +594,16 @@ def save_attribution_outputs(outputs: dict[str, pd.DataFrame], out_dir: str | Pa
     saved: dict[str, Path] = {}
     for name, frame in outputs.items():
         file_path = path / f"{name}.csv"
-        frame.to_csv(file_path, index=True, index_label="Date" if frame.index.name is None else frame.index.name)
+        frame.to_csv(file_path, index=True, index_label=attribution_index_label(name, frame))
         saved[name] = file_path
     return saved
+
+
+def attribution_index_label(name: str, frame: pd.DataFrame) -> str:
+    if frame.index.name is not None:
+        return str(frame.index.name)
+    if name in {"style_contribution_summary", "relative_style_summary"}:
+        return "factor"
+    if name.startswith("average_") or name.endswith("_summary"):
+        return "group"
+    return "Date"
