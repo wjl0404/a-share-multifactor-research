@@ -1577,6 +1577,21 @@ class ExperimentSummaryTests(unittest.TestCase):
 
         self.assertEqual(specs, [("attribution", attribution)])
 
+    def test_parse_experiment_specs_scans_research_audit_outputs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            audit = root / "audit"
+            audit.mkdir()
+            (audit / "research_audit_summary.csv").write_text(
+                "area,check,status,severity,value,threshold,detail\n"
+                "eligibility,latest eligible names,fail,3,16,>= 20,Too few names\n",
+                encoding="utf-8",
+            )
+
+            specs = parse_experiment_specs([], scan_dir=root)
+
+        self.assertEqual(specs, [("audit", audit)])
+
     def test_summarize_experiments_flattens_backtest_walk_forward_and_diagnostics(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)
@@ -1656,6 +1671,43 @@ class ExperimentSummaryTests(unittest.TestCase):
         all_row = summary.loc[summary["experiment"] == "sets:all:validation"].iloc[0]
         self.assertEqual(all_row["source_type"], "factor_set_comparison")
         self.assertAlmostEqual(float(all_row["relative_information_ratio"]), 0.45)
+
+    def test_summarize_experiments_reads_research_audit_outputs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            audit = root / "audit"
+            audit.mkdir()
+            diagnostics = audit / "factor_diagnostics"
+            diagnostics.mkdir()
+            (diagnostics / "factor_summary.csv").write_text(
+                "factor,observations,mean_rank_ic\n"
+                "mom,10,0.05\n",
+                encoding="utf-8",
+            )
+            (audit / "research_audit_summary.csv").write_text(
+                "area,check,status,severity,value,threshold,detail\n"
+                "eligibility,latest eligible names,fail,3,16,>= 20,Too few names\n"
+                "factor_coverage,average factor coverage,warn,2,0.75,>= 0.80,Sparse factor coverage\n"
+                "workflow,eligibility audit completed,pass,0,passed,returncode == 0,\n"
+                "workflow,data audit skipped,info,1,skipped,,Synthetic skip\n",
+                encoding="utf-8",
+            )
+
+            summary = summarize_experiments([("audit", audit)])
+            report = render_experiment_report(summary, summary)
+
+        row = summary.iloc[0]
+        self.assertEqual(row["source_type"], "research_audit")
+        self.assertEqual(int(row["audit_fail_count"]), 1)
+        self.assertEqual(int(row["audit_warn_count"]), 1)
+        self.assertEqual(int(row["audit_pass_count"]), 1)
+        self.assertEqual(int(row["audit_info_count"]), 1)
+        self.assertEqual(int(row["audit_check_count"]), 4)
+        self.assertAlmostEqual(float(row["audit_max_severity"]), 3.0)
+        self.assertEqual(row["audit_top_status"], "fail")
+        self.assertEqual(row["audit_top_area"], "eligibility")
+        self.assertEqual(row["audit_top_check"], "latest eligible names")
+        self.assertIn("audit_fail_count", report)
 
     def test_summarize_experiments_reads_attribution_outputs(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:

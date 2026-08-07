@@ -278,7 +278,7 @@ python scripts/run_factor_set_comparison.py --config configs/a_share_multifactor
 python scripts/summarize_experiments.py --experiment baseline=outputs/latest --experiment optimized=outputs/latest_optimized --experiment walk=outputs/walk_forward --experiment factors=outputs/factor_diagnostics_ranked_smoke --experiment factor_sets=outputs/factor_set_comparison_smoke --out-dir outputs/experiment_summary_smoke
 ```
 
-该脚本会读取已有目录，不重新跑回测。它能识别普通回测的 `metrics.csv`、walk-forward 的 `summary.csv`、因子诊断的 `factor_summary.csv` / `top_validation.csv` / `unstable_factors.csv`、因子组比较的 `summary.csv`，以及 attribution 输出中的 `style_contribution_summary.csv` / `relative_style_summary.csv` / residual summary / `*_model_attribution.csv` / `model_reconciliation_summary.csv`。输出包括 `experiment_summary.csv`、`top_experiments.csv` 和 `experiment_report.md`。排序优先使用验证期 `relative_information_ratio`，再看 Sharpe、全样本信息比率等指标；报告也会提示不要只看收益，还要同时比较换手、blocked turnover、gross exposure、不稳定因子数量、风格归因闭合误差，以及 top residual/selection 股票的名称、行业和板块。
+该脚本会读取已有目录，不重新跑回测。它能识别普通回测的 `metrics.csv`、walk-forward 的 `summary.csv`、因子诊断的 `factor_summary.csv` / `top_validation.csv` / `unstable_factors.csv`、因子组比较的 `summary.csv`、research audit 的 `research_audit_summary.csv`，以及 attribution 输出中的 `style_contribution_summary.csv` / `relative_style_summary.csv` / residual summary / `*_model_attribution.csv` / `model_reconciliation_summary.csv`。输出包括 `experiment_summary.csv`、`top_experiments.csv` 和 `experiment_report.md`。排序优先使用验证期 `relative_information_ratio`，再看 Sharpe、全样本信息比率等指标；报告也会提示不要只看收益，还要同时比较换手、blocked turnover、gross exposure、不稳定因子数量、审计 fail/warn 数、风格归因闭合误差，以及 top residual/selection 股票的名称、行业和板块。
 
 如果价格 CSV 没有提供真实 `LimitUp` / `LimitDown` 字段，框架会用配置中的涨跌停规则估算：
 

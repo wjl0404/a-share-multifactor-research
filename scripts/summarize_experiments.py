@@ -67,6 +67,7 @@ def looks_like_experiment_dir(path: Path) -> bool:
             (path / "style_residual_contribution_summary.csv").exists(),
             (path / "relative_style_residual_contribution_summary.csv").exists(),
             (path / "model_reconciliation_summary.csv").exists(),
+            (path / "research_audit_summary.csv").exists(),
         ]
     )
 
@@ -112,6 +113,10 @@ def summarize_one_experiment(name: str, path: Path) -> list[dict[str, Any]]:
         row.update(attribution)
         if not metrics_path.exists() and not full_metrics_path.exists() and not diagnostics_path.exists():
             row["source_type"] = "attribution"
+    research_audit_path = path / "research_audit_summary.csv"
+    if research_audit_path.exists():
+        row.update(read_research_audit_summary(research_audit_path))
+        row["source_type"] = "research_audit"
     if len(row) == 4:
         row["status"] = "unrecognized"
     return [row]
@@ -193,6 +198,32 @@ def read_factor_diagnostics(path: Path) -> dict[str, Any]:
             out["max_unstable_factor_risk_score"] = float(risk.max()) if not risk.empty else 0.0
         if "factor" in unstable and not unstable.empty:
             out["top_unstable_factors"] = ";".join(unstable.head(5)["factor"].astype(str).tolist())
+    return out
+
+
+def read_research_audit_summary(path: Path) -> dict[str, Any]:
+    frame = pd.read_csv(path)
+    if frame.empty or "status" not in frame.columns:
+        return {}
+    out: dict[str, Any] = {}
+    statuses = frame["status"].astype(str).str.lower().str.strip()
+    for status in ["fail", "warn", "pass", "info"]:
+        out[f"audit_{status}_count"] = int((statuses == status).sum())
+    out["audit_check_count"] = int(len(frame))
+    if "severity" in frame:
+        severity = pd.to_numeric(frame["severity"], errors="coerce").fillna(0)
+        out["audit_max_severity"] = float(severity.max()) if not severity.empty else 0.0
+        ranked = frame.assign(_severity=severity).sort_values(["_severity"], ascending=False)
+    else:
+        out["audit_max_severity"] = 0.0
+        ranked = frame.copy()
+    action_rows = ranked.loc[ranked["status"].astype(str).str.lower().isin(["fail", "warn"])]
+    if not action_rows.empty:
+        top = action_rows.iloc[0]
+        out["audit_top_status"] = top.get("status")
+        out["audit_top_area"] = top.get("area")
+        out["audit_top_check"] = top.get("check")
+        out["audit_top_detail"] = top.get("detail")
     return out
 
 
@@ -398,6 +429,7 @@ def render_experiment_report(summary: pd.DataFrame, top: pd.DataFrame) -> str:
             "- Compare turnover, blocked turnover, gross exposure, and unstable factor counts before treating a higher return as better.",
             "- Factor-set comparison rows are expanded by factor_set and period so train/validation/full behavior can be inspected separately.",
             "- Attribution rows surface top style contributors and attribution_gap diagnostics; large gaps usually mean incomplete style exposure coverage.",
+            "- Research audit rows surface fail/warn counts and the highest-severity finding so data-readiness issues can be compared with performance outputs.",
             "",
         ]
     )
@@ -423,6 +455,15 @@ def display_columns(frame: pd.DataFrame) -> list[str]:
         "high_risk_unstable_factor_count",
         "best_validation_factor",
         "best_factor",
+        "audit_fail_count",
+        "audit_warn_count",
+        "audit_pass_count",
+        "audit_info_count",
+        "audit_max_severity",
+        "audit_top_status",
+        "audit_top_area",
+        "audit_top_check",
+        "audit_top_detail",
         "relative_style_top_factor",
         "relative_style_total_contribution",
         "relative_style_residual_top_symbol",
