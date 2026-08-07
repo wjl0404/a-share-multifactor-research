@@ -1683,6 +1683,13 @@ class ExperimentSummaryTests(unittest.TestCase):
                 "2024-01-02,0.02,0.019,0.001\n",
                 encoding="utf-8",
             )
+            (attribution / "model_reconciliation_summary.csv").write_text(
+                "model,observations,max_abs_attribution_gap,mean_abs_attribution_gap,"
+                "latest_attribution_gap,latest_actual_return,latest_attributed_return\n"
+                "style,2,0.002,0.001,0.002,0.030,0.028\n"
+                "relative_style,2,0.001,0.0005,0.001,0.020,0.019\n",
+                encoding="utf-8",
+            )
 
             summary = summarize_experiments([("attrib", attribution)])
 
@@ -1697,6 +1704,26 @@ class ExperimentSummaryTests(unittest.TestCase):
         self.assertAlmostEqual(float(row["relative_style_residual_total_contribution"]), 0.04)
         self.assertAlmostEqual(float(row["relative_style_max_abs_attribution_gap"]), 0.001)
         self.assertAlmostEqual(float(row["relative_style_latest_actual_active_return"]), 0.02)
+        self.assertAlmostEqual(float(row["style_max_abs_attribution_gap"]), 0.002)
+        self.assertAlmostEqual(float(row["style_latest_attributed_return"]), 0.028)
+        self.assertAlmostEqual(float(row["relative_style_latest_attributed_return"]), 0.019)
+        self.assertEqual(int(row["attribution_output_count"]), 5)
+
+    def test_parse_experiment_specs_detects_reconciliation_summary_only(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            attribution = root / "reconciliation"
+            attribution.mkdir()
+            (attribution / "model_reconciliation_summary.csv").write_text(
+                "model,observations,max_abs_attribution_gap,mean_abs_attribution_gap,"
+                "latest_attribution_gap,latest_actual_return,latest_attributed_return\n"
+                "style,2,0.002,0.001,0.002,0.030,0.028\n",
+                encoding="utf-8",
+            )
+
+            specs = parse_experiment_specs([], scan_dir=root)
+
+        self.assertEqual(specs, [("reconciliation", attribution)])
 
 
 class AttributionTests(unittest.TestCase):

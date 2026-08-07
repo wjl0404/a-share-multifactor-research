@@ -66,6 +66,7 @@ def looks_like_experiment_dir(path: Path) -> bool:
             (path / "daily_style_model_attribution.csv").exists(),
             (path / "style_residual_contribution_summary.csv").exists(),
             (path / "relative_style_residual_contribution_summary.csv").exists(),
+            (path / "model_reconciliation_summary.csv").exists(),
         ]
     )
 
@@ -215,6 +216,9 @@ def read_attribution_outputs(path: Path) -> dict[str, Any]:
     relative_style_model_path = path / "relative_style_daily_model_attribution.csv"
     if relative_style_model_path.exists():
         out.update(read_model_reconciliation(relative_style_model_path, prefix="relative_style"))
+    model_reconciliation_summary_path = path / "model_reconciliation_summary.csv"
+    if model_reconciliation_summary_path.exists():
+        out.update(read_model_reconciliation_summary(model_reconciliation_summary_path))
     if out:
         out["attribution_output_count"] = int(
             sum(
@@ -226,6 +230,7 @@ def read_attribution_outputs(path: Path) -> dict[str, Any]:
                     "relative_style_residual_contribution_summary.csv",
                     "daily_style_model_attribution.csv",
                     "relative_style_daily_model_attribution.csv",
+                    "model_reconciliation_summary.csv",
                 ]
                 if (path / file_name).exists()
             )
@@ -251,6 +256,29 @@ def read_style_summary(path: Path, prefix: str) -> dict[str, Any]:
     ]:
         if column in top:
             out[f"{prefix}_{column}"] = top[column]
+    return out
+
+
+def read_model_reconciliation_summary(path: Path) -> dict[str, Any]:
+    frame = pd.read_csv(path)
+    if frame.empty or "model" not in frame.columns:
+        return {}
+    out: dict[str, Any] = {}
+    for _, row in frame.iterrows():
+        model = str(row.get("model", "")).strip()
+        if not model:
+            continue
+        prefix = model
+        for source, target in [
+            ("observations", "model_observations"),
+            ("max_abs_attribution_gap", "max_abs_attribution_gap"),
+            ("mean_abs_attribution_gap", "mean_abs_attribution_gap"),
+            ("latest_attribution_gap", "latest_attribution_gap"),
+            ("latest_actual_return", "latest_actual_return"),
+            ("latest_attributed_return", "latest_attributed_return"),
+        ]:
+            if source in row:
+                out[f"{prefix}_{target}"] = row[source]
     return out
 
 
