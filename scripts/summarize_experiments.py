@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 from typing import Any
@@ -176,6 +177,7 @@ def is_parameter_grid_summary(summary: pd.DataFrame) -> bool:
 
 def summarize_parameter_grid(name: str, path: Path, summary: pd.DataFrame) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
+    manifest = read_parameter_grid_manifest(path / "manifest.json")
     for _, source_row in summary.iterrows():
         variant = str(source_row["name"])
         period = str(source_row.get("period", "full"))
@@ -193,8 +195,40 @@ def summarize_parameter_grid(name: str, path: Path, summary: pd.DataFrame) -> li
                 continue
             if column not in row:
                 row[column] = value
+        row.update(manifest)
         rows.append(row)
     return rows
+
+
+def read_parameter_grid_manifest(path: Path) -> dict[str, Any]:
+    if not path.exists():
+        return {}
+    try:
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return {}
+    out: dict[str, Any] = {}
+    for source, target in [
+        ("variant_count", "grid_variant_count"),
+        ("row_count", "grid_row_count"),
+        ("top_k", "grid_top_k"),
+        ("train_start", "grid_train_start"),
+        ("train_end", "grid_train_end"),
+        ("test_start", "grid_test_start"),
+        ("test_end", "grid_test_end"),
+        ("benchmark_weights_source", "grid_benchmark_weights_source"),
+    ]:
+        if source in manifest:
+            out[target] = manifest[source]
+    if "synthetic" in manifest:
+        out["grid_synthetic"] = bool(manifest["synthetic"])
+    periods = manifest.get("periods")
+    if isinstance(periods, list):
+        out["grid_periods"] = ";".join(str(period) for period in periods)
+    output_files = manifest.get("output_files")
+    if isinstance(output_files, dict):
+        out["grid_output_file_count"] = int(len(output_files))
+    return out
 
 
 def read_factor_diagnostics(path: Path) -> dict[str, Any]:
@@ -521,6 +555,13 @@ def display_columns(frame: pd.DataFrame) -> list[str]:
         "avg_effective_names",
         "avg_max_industry_weight",
         "avg_max_board_weight",
+        "grid_variant_count",
+        "grid_row_count",
+        "grid_periods",
+        "grid_top_k",
+        "grid_synthetic",
+        "grid_benchmark_weights_source",
+        "grid_output_file_count",
         "high_risk_unstable_factor_count",
         "best_validation_factor",
         "best_factor",

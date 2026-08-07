@@ -3,6 +3,7 @@ from __future__ import annotations
 import sys
 import tempfile
 import unittest
+import json
 from argparse import Namespace
 from pathlib import Path
 
@@ -1725,6 +1726,20 @@ class ExperimentSummaryTests(unittest.TestCase):
                 "optimized_top10,full,optimized,0.15,0.40,10,0.10,True,0.40,0.80,mom_12_1=0.8,1.00,0.45\n",
                 encoding="utf-8",
             )
+            (grid / "manifest.json").write_text(
+                json.dumps(
+                    {
+                        "synthetic": True,
+                        "variant_count": 2,
+                        "row_count": 3,
+                        "periods": ["full", "validation"],
+                        "top_k": 5,
+                        "benchmark_weights_source": "configured",
+                        "output_files": {"summary": "summary.csv", "top_validation": "top_validation.csv"},
+                    }
+                ),
+                encoding="utf-8",
+            )
 
             summary = summarize_experiments([("grid", grid)])
             report = render_experiment_report(summary, summary)
@@ -1738,6 +1753,13 @@ class ExperimentSummaryTests(unittest.TestCase):
         self.assertEqual(validation["weighting"], "optimized")
         self.assertEqual(int(validation["top_n"]), 10)
         self.assertAlmostEqual(float(validation["relative_information_ratio"]), 0.50)
+        self.assertEqual(int(validation["grid_variant_count"]), 2)
+        self.assertEqual(int(validation["grid_row_count"]), 3)
+        self.assertEqual(validation["grid_periods"], "full;validation")
+        self.assertEqual(int(validation["grid_top_k"]), 5)
+        self.assertTrue(bool(validation["grid_synthetic"]))
+        self.assertEqual(validation["grid_benchmark_weights_source"], "configured")
+        self.assertEqual(int(validation["grid_output_file_count"]), 2)
         self.assertIn("variant", report)
 
     def test_summarize_experiments_reads_research_audit_outputs(self) -> None:
