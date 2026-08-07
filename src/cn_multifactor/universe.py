@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 
 from .config import resolve_path
+from .pandas_utils import fill_bool_frame
 
 SYMBOL_COLUMN_ALIASES = ["symbol", "ticker", "code", "Symbol", "Ticker", "Code", "股票代码", "证券代码"]
 DATE_COLUMN_ALIASES = ["Date", "date", "trade_date", "TradeDate", "日期"]
@@ -273,7 +274,7 @@ def normalize_universe_snapshot_frame(
         if members:
             snapshots.loc[effective_date, members] = True
 
-    membership = snapshots.reindex(out_index).ffill().fillna(False).astype(bool)
+    membership = fill_bool_frame(snapshots.reindex(out_index).ffill())
     membership.index = index
     return membership.reindex(columns=columns, fill_value=False)
 
@@ -315,7 +316,7 @@ def normalize_universe_interval_frame(
             continue
         mask = (out.index >= start) & (out.index <= end)
         out.loc[mask, row["_Symbol"]] = True
-    return out.fillna(False).astype(bool)
+    return fill_bool_frame(out)
 
 
 def map_dates_to_calendar_start(dates: pd.Series, calendar: pd.DatetimeIndex) -> pd.Series:

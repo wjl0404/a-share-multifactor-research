@@ -15,6 +15,7 @@ from .data import (
     normalize_fundamentals_frame,
     read_price_csv,
 )
+from .pandas_utils import fill_bool_frame, fill_bool_series
 from .universe import infer_board, normalize_symbol, unique_symbols
 
 
@@ -232,7 +233,7 @@ def download_spot_daily_status(
     normalized = normalize_daily_status_snapshot(work, date=date_value, symbols=symbols)
     if include_normal_days:
         return normalized
-    flags = normalized[["IsST", "Paused"]].fillna(False).astype(bool).any(axis=1)
+    flags = fill_bool_frame(normalized[["IsST", "Paused"]]).any(axis=1)
     return normalized.loc[flags].reset_index(drop=True)
 
 
@@ -370,7 +371,7 @@ def derive_daily_status_from_price_csvs(
         missing_trade = ~active_calendar.isin(symbol_dates)
         paused = pd.Series(missing_trade, index=active_calendar) | paused_by_volume.astype(bool)
         if "paused" in frame.columns:
-            paused = paused | frame["paused"].reindex(active_calendar).fillna(False).astype(bool)
+            paused = paused | fill_bool_series(frame["paused"].reindex(active_calendar))
         for date, is_paused in paused.items():
             if include_normal_days or bool(is_paused):
                 rows.append({"Date": date, "code": symbol, "Paused": bool(is_paused)})
@@ -976,7 +977,7 @@ def normalize_stock_history(frame: pd.DataFrame) -> pd.DataFrame:
     out["LimitUp"] = pd.NA
     out["LimitDown"] = pd.NA
     out["IsST"] = False
-    out["Paused"] = out["Volume"].fillna(0) <= 0
+    out["Paused"] = pd.to_numeric(out["Volume"], errors="coerce").fillna(0.0) <= 0.0
     return out.dropna(subset=["Date", "Open", "High", "Low", "Close"])
 
 

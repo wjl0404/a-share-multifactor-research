@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 
 from .data import MarketData
+from .pandas_utils import fill_bool_frame
 from .universe import infer_board, load_universe_membership
 
 
@@ -42,11 +43,11 @@ def build_tradeability_masks(market_data: MarketData, config: dict) -> dict[str,
     buyable = active & (~near_limit_up) & (~near_limit_down)
     sellable = active & (~near_limit_down)
     return {
-        "active": active.fillna(False),
-        "buyable": buyable.fillna(False),
-        "sellable": sellable.fillna(False),
-        "near_limit_up": near_limit_up.fillna(False),
-        "near_limit_down": near_limit_down.fillna(False),
+        "active": fill_bool_frame(active),
+        "buyable": fill_bool_frame(buyable),
+        "sellable": fill_bool_frame(sellable),
+        "near_limit_up": fill_bool_frame(near_limit_up),
+        "near_limit_down": fill_bool_frame(near_limit_down),
     }
 
 
@@ -97,13 +98,13 @@ def build_eligibility_components(market_data: MarketData, config: dict) -> dict[
             excluded_mask[symbol] = True
     eligible = eligible & (~excluded_mask)
     return {
-        "price_ok": price_ok.fillna(False),
-        "history_ok": history_ok.fillna(False),
-        "amount_ok": amount_ok.fillna(False),
+        "price_ok": fill_bool_frame(price_ok),
+        "history_ok": fill_bool_frame(history_ok),
+        "amount_ok": fill_bool_frame(amount_ok),
         "tradeability": tradeability,
-        "membership": membership.fillna(False) if membership is not None else None,
+        "membership": fill_bool_frame(membership) if membership is not None else None,
         "excluded": excluded_mask,
-        "eligible": eligible.fillna(False),
+        "eligible": fill_bool_frame(eligible),
         "excluded_symbols": pd.Index(sorted(excluded)),
     }
 

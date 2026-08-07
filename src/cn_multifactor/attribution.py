@@ -7,6 +7,7 @@ import pandas as pd
 
 from .config import resolve_path
 from .exposure import compute_group_exposure
+from .pandas_utils import fill_bool_frame
 from .universe import normalize_symbol
 
 
@@ -66,9 +67,9 @@ def build_equal_weight_benchmark(
     columns: pd.Index,
     lag_days: int = 1,
 ) -> pd.DataFrame:
-    universe = eligible.reindex(index=index, columns=columns).fillna(False).astype(bool)
+    universe = fill_bool_frame(eligible.reindex(index=index, columns=columns))
     if lag_days:
-        universe = universe.shift(lag_days).fillna(False).astype(bool)
+        universe = fill_bool_frame(universe.shift(lag_days))
     counts = universe.sum(axis=1).replace(0, np.nan)
     return universe.astype(float).div(counts, axis=0).fillna(0.0)
 

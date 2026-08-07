@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 
 from .config import resolve_path
+from .pandas_utils import fill_bool_frame, fill_bool_series
 from .universe import load_universe_symbols, normalize_symbol, unique_symbols
 
 
@@ -62,7 +63,7 @@ class MarketData:
         low = self.low.reindex(index=index, columns=columns).where(~missing_trade, close)
         volume = self.volume.reindex(index=index, columns=columns).where(~missing_trade, 0.0)
         amount = self.amount.reindex(index=index, columns=columns).where(~missing_trade, 0.0)
-        paused = self.paused.reindex(index=index, columns=columns).fillna(False).astype(bool) | missing_trade
+        paused = fill_bool_frame(self.paused.reindex(index=index, columns=columns)) | missing_trade
         return MarketData(
             open=open_,
             high=high,
@@ -73,8 +74,8 @@ class MarketData:
             pre_close=self.pre_close.reindex(index=index, columns=columns).where(~missing_trade, close.shift(1)),
             limit_up=self.limit_up.reindex(index=index, columns=columns),
             limit_down=self.limit_down.reindex(index=index, columns=columns),
-            is_st=self.is_st.reindex(index=index, columns=columns).fillna(False).astype(bool),
-            paused=paused.fillna(False).astype(bool),
+            is_st=fill_bool_frame(self.is_st.reindex(index=index, columns=columns)),
+            paused=fill_bool_frame(paused),
         )
 
 
@@ -230,7 +231,7 @@ def normalize_column(column: object) -> str:
 
 def parse_bool_series(series: pd.Series) -> pd.Series:
     if series.dtype == bool:
-        return series.fillna(False)
+        return fill_bool_series(series)
     text = series.astype(str).str.lower().str.strip()
     return text.isin({"1", "true", "yes", "y", "st"})
 
@@ -506,9 +507,9 @@ def overlay_frame(base: pd.DataFrame, override: pd.DataFrame | None) -> pd.DataF
 
 def overlay_bool_frame(base: pd.DataFrame, override: pd.DataFrame | None) -> pd.DataFrame:
     if override is None:
-        return base.fillna(False).astype(bool)
+        return fill_bool_frame(base)
     aligned = override.reindex(index=base.index, columns=base.columns)
-    return aligned.combine_first(base).fillna(False).astype(bool)
+    return fill_bool_frame(aligned.combine_first(base))
 
 
 def find_column(frame: pd.DataFrame, candidates: list[str], required: bool = True) -> str | None:

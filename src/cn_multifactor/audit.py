@@ -16,6 +16,7 @@ from .data import (
     find_symbol_csv,
 )
 from .factors import build_eligibility_components
+from .pandas_utils import fill_bool_frame, fill_bool_series, fill_numeric_series
 from .universe import normalize_symbol
 
 
@@ -80,7 +81,7 @@ def audit_price_coverage(
                 "coverage_ratio": pd.NA,
                 "missing_dates": pd.NA,
                 "zero_volume_days": int((pd.to_numeric(frame["volume"], errors="coerce").fillna(0.0) <= 0).sum()) if not frame.empty else 0,
-                "paused_days": int(frame["paused"].fillna(False).astype(bool).sum()) if not frame.empty else 0,
+                "paused_days": int(fill_bool_series(frame["paused"]).sum()) if not frame.empty else 0,
             }
         )
 
@@ -112,8 +113,8 @@ def audit_price_coverage(
         "min_symbol_coverage_ratio": float(detail.loc[detail["file_exists"], "coverage_ratio"].min()) if not detail.empty and detail["file_exists"].any() else float("nan"),
         "symbols_below_90pct_coverage": int((detail["coverage_ratio"].fillna(0.0) < 0.90).sum()) if not detail.empty else 0,
         "symbols_below_75pct_coverage": int((detail["coverage_ratio"].fillna(0.0) < 0.75).sum()) if not detail.empty else 0,
-        "symbols_with_zero_volume_days": int((detail["zero_volume_days"].fillna(0) > 0).sum()) if not detail.empty else 0,
-        "symbols_with_paused_days": int((detail["paused_days"].fillna(0) > 0).sum()) if not detail.empty else 0,
+        "symbols_with_zero_volume_days": int((fill_numeric_series(detail["zero_volume_days"]) > 0).sum()) if not detail.empty else 0,
+        "symbols_with_paused_days": int((fill_numeric_series(detail["paused_days"]) > 0).sum()) if not detail.empty else 0,
     }
     return summary, detail, reference_dates
 
@@ -594,7 +595,7 @@ def audit_factor_coverage(
 
 def build_candidate_mask(factor_frames: dict[str, pd.DataFrame], eligible: pd.DataFrame | None) -> pd.DataFrame:
     if eligible is not None:
-        return eligible.fillna(False).astype(bool)
+        return fill_bool_frame(eligible)
     if not factor_frames:
         return pd.DataFrame()
     index = pd.Index([])
