@@ -68,6 +68,7 @@ from cn_multifactor.universe import load_universe_membership, load_universe_symb
 from run_factor_set_comparison import summarize_run
 from run_data_audit import main as run_data_audit_main
 from run_attribution import build_model_reconciliation_summary, save_model_reconciliation_summary
+from run_parameter_grid import build_parameter_grid_manifest
 from run_research_audit import build_audit_steps, build_research_audit_summary, has_configured_fundamental_factors, render_research_audit_report
 from summarize_experiments import parse_experiment_specs, render_experiment_report, summarize_experiments
 from run_universe_comparison import add_deltas, build_universe_variants
@@ -977,6 +978,45 @@ class FactorSetComparisonTests(unittest.TestCase):
         self.assertEqual(validation["end"], "2022-01-04")
         self.assertNotEqual(train["strategy_total_return"], validation["strategy_total_return"])
         self.assertAlmostEqual(float(full["strategy_avg_gross_exposure"]), 0.375)
+
+
+class ParameterGridTests(unittest.TestCase):
+    def test_parameter_grid_manifest_records_run_shape_and_outputs(self) -> None:
+        args = Namespace(
+            config="configs/example.yml",
+            synthetic=True,
+            out_dir="outputs/grid",
+            top_k=3,
+            train_start="2016-01-01",
+            train_end="2021-12-31",
+            test_start="2022-01-01",
+            test_end=None,
+        )
+        variants = [{"name": "equal_top10"}, {"name": "optimized_top10"}]
+        summary = pd.DataFrame(
+            {
+                "name": ["equal_top10", "optimized_top10", "optimized_top10"],
+                "period": ["validation", "validation", "full"],
+            }
+        )
+
+        manifest = build_parameter_grid_manifest(
+            args=args,
+            variants=variants,
+            summary=summary,
+            summary_path=Path("outputs/grid/summary.csv"),
+            output_paths={"top_validation": Path("outputs/grid/top_validation.csv")},
+            benchmark_weights_source="configured",
+        )
+
+        self.assertEqual(manifest["config"], "configs/example.yml")
+        self.assertTrue(manifest["synthetic"])
+        self.assertEqual(manifest["variant_count"], 2)
+        self.assertEqual(manifest["row_count"], 3)
+        self.assertEqual(manifest["periods"], ["full", "validation"])
+        self.assertEqual(manifest["variant_names"], ["equal_top10", "optimized_top10"])
+        self.assertEqual(manifest["output_files"]["summary"], "outputs\\grid\\summary.csv")
+        self.assertEqual(manifest["benchmark_weights_source"], "configured")
 
 
 class FactorDiagnosticsTests(unittest.TestCase):

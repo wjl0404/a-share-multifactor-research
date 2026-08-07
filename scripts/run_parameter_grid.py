@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from copy import deepcopy
 from itertools import product
@@ -107,10 +108,20 @@ def main() -> int:
     validation_mdd30.head(args.top_k).to_csv(paths["top_validation_mdd30"], index=False)
     full.head(args.top_k).to_csv(paths["top_full"], index=False)
     train.head(args.top_k).to_csv(paths["top_train"], index=False)
+    manifest = build_parameter_grid_manifest(
+        args=args,
+        variants=variants,
+        summary=summary,
+        summary_path=summary_path,
+        output_paths=paths,
+        benchmark_weights_source=prepared["benchmark_weights_source"],
+    )
+    manifest_path = save_parameter_grid_manifest(manifest, out_dir)
 
     print(f"\nSummary: {summary_path}")
     for name, path in paths.items():
         print(f"{name}: {path}")
+    print(f"manifest: {manifest_path}")
     print("\nTop validation variants:")
     print(validation.head(args.top_k)[display_columns()].to_string(index=False))
     return 0
@@ -383,6 +394,40 @@ def display_columns() -> list[str]:
         "avg_max_industry_weight",
         "avg_max_board_weight",
     ]
+
+
+def build_parameter_grid_manifest(
+    args: argparse.Namespace,
+    variants: list[dict[str, Any]],
+    summary: pd.DataFrame,
+    summary_path: Path,
+    output_paths: dict[str, Path],
+    benchmark_weights_source: str,
+) -> dict[str, Any]:
+    periods = sorted(summary["period"].dropna().astype(str).unique().tolist()) if "period" in summary else []
+    return {
+        "config": str(args.config),
+        "synthetic": bool(args.synthetic),
+        "out_dir": str(args.out_dir),
+        "variant_count": int(len(variants)),
+        "row_count": int(len(summary)),
+        "periods": periods,
+        "top_k": int(args.top_k),
+        "train_start": args.train_start,
+        "train_end": args.train_end,
+        "test_start": args.test_start,
+        "test_end": args.test_end,
+        "benchmark_weights_source": benchmark_weights_source,
+        "output_files": {"summary": str(summary_path), **{name: str(path) for name, path in output_paths.items()}},
+        "variant_names": [str(variant["name"]) for variant in variants],
+    }
+
+
+def save_parameter_grid_manifest(manifest: dict[str, Any], out_dir: Path) -> Path:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / "manifest.json"
+    path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    return path
 
 
 def slice_series(series: pd.Series, start: str | None, end: str | None) -> pd.Series:

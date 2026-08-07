@@ -41,7 +41,7 @@
 - `scripts/run_factor_diagnostics.py`：单因子 rank IC、top-bottom spread 和训练/验证/全样本稳定性诊断。
 - `scripts/run_exposure_diagnostics.py`：行业、板块、风格暴露、集中度和最新持仓诊断。
 - `scripts/run_attribution.py`：行业、板块和风格收益贡献归因。
-- `scripts/run_parameter_grid.py`：对选股数量、单票上限、行业上限、板块上限做参数网格。
+- `scripts/run_parameter_grid.py`：对选股数量、单票上限、行业上限、板块上限做参数网格，并保存运行 manifest。
 - `scripts/run_factor_set_comparison.py`：对比 price、quality、value、growth、fundamental、all 等因子组。
 - `scripts/summarize_experiments.py`：汇总已有 backtest、walk-forward、factor diagnostics、factor-set/parameter-grid comparison、research audit、attribution 输出，生成实验对比表和报告。
 - `scripts/run_universe_comparison.py`：对比当前静态股票池、历史成员全集和 PIT 股票池过滤的回测差异。
@@ -227,7 +227,7 @@ python scripts/run_attribution.py --config configs/a_share_multifactor.csi300.ym
 python scripts/run_parameter_grid.py --config configs/a_share_multifactor.csi300.yml --out-dir outputs/parameter_grid_csi300
 ```
 
-参数网格摘要会同时输出收益、回撤、相对基准指标、平均买卖换手、blocked turnover、有效持仓数和行业/板块集中度。
+参数网格摘要会同时输出收益、回撤、相对基准指标、平均买卖换手、blocked turnover、有效持仓数和行业/板块集中度，并保存 `manifest.json` 记录配置路径、synthetic 标记、训练/验证区间、variant 数量、period、输出文件和 variant 名称，便于后续复现实验。
 
 比较等权和优化权重：
 
