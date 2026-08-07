@@ -260,6 +260,9 @@ def read_symbol_contribution_summary(path: Path, prefix: str) -> dict[str, Any]:
         return {}
     top = frame.iloc[0]
     out: dict[str, Any] = {f"{prefix}_top_symbol": top.get(frame.columns[0])}
+    for metadata_column in ["name", "industry", "board"]:
+        if metadata_column in top:
+            out[f"{prefix}_top_{metadata_column}"] = top[metadata_column]
     for column in [
         "total_contribution",
         "average_daily_contribution",
@@ -395,11 +398,17 @@ def display_columns(frame: pd.DataFrame) -> list[str]:
         "relative_style_top_factor",
         "relative_style_total_contribution",
         "relative_style_residual_top_symbol",
+        "relative_style_residual_top_name",
+        "relative_style_residual_top_industry",
+        "relative_style_residual_top_board",
         "relative_style_residual_total_contribution",
         "relative_style_max_abs_attribution_gap",
         "style_top_factor",
         "style_total_contribution",
         "style_residual_top_symbol",
+        "style_residual_top_name",
+        "style_residual_top_industry",
+        "style_residual_top_board",
         "style_residual_total_contribution",
         "style_max_abs_attribution_gap",
     ]

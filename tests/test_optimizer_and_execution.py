@@ -1673,8 +1673,8 @@ class ExperimentSummaryTests(unittest.TestCase):
                 encoding="utf-8",
             )
             (attribution / "relative_style_residual_contribution_summary.csv").write_text(
-                "Date,total_contribution,latest_contribution\n"
-                "600519.SH,0.04,0.002\n",
+                "symbol,name,industry,board,total_contribution,latest_contribution\n"
+                "600519.SH,Kweichow Moutai,Food & Beverage,Main,0.04,0.002\n",
                 encoding="utf-8",
             )
             (attribution / "relative_style_daily_model_attribution.csv").write_text(
@@ -1691,6 +1691,9 @@ class ExperimentSummaryTests(unittest.TestCase):
         self.assertEqual(row["style_top_factor"], "mom_12_1")
         self.assertEqual(row["relative_style_top_factor"], "trend_120")
         self.assertEqual(row["relative_style_residual_top_symbol"], "600519.SH")
+        self.assertEqual(row["relative_style_residual_top_name"], "Kweichow Moutai")
+        self.assertEqual(row["relative_style_residual_top_industry"], "Food & Beverage")
+        self.assertEqual(row["relative_style_residual_top_board"], "Main")
         self.assertAlmostEqual(float(row["relative_style_residual_total_contribution"]), 0.04)
         self.assertAlmostEqual(float(row["relative_style_max_abs_attribution_gap"]), 0.001)
         self.assertAlmostEqual(float(row["relative_style_latest_actual_active_return"]), 0.02)
