@@ -67,7 +67,7 @@ from cn_multifactor.strategy import build_long_only_weights
 from cn_multifactor.universe import load_universe_membership, load_universe_symbols, normalize_universe_pit_csv, normalize_universe_pit_frame
 from run_factor_set_comparison import summarize_run
 from run_data_audit import main as run_data_audit_main
-from run_attribution import build_model_reconciliation_summary
+from run_attribution import build_model_reconciliation_summary, save_model_reconciliation_summary
 from run_research_audit import build_audit_steps, build_research_audit_summary, has_configured_fundamental_factors, render_research_audit_report
 from summarize_experiments import parse_experiment_specs, render_experiment_report, summarize_experiments
 from run_universe_comparison import add_deltas, build_universe_variants
@@ -1997,6 +1997,23 @@ class AttributionTests(unittest.TestCase):
         self.assertAlmostEqual(float(by_model["style"]["max_abs_attribution_gap"]), 0.001)
         self.assertAlmostEqual(float(by_model["relative_style"]["latest_attribution_gap"]), 0.0005)
         self.assertAlmostEqual(float(by_model["relative_style"]["latest_attributed_return"]), 0.0295)
+
+    def test_model_reconciliation_summary_can_be_saved(self) -> None:
+        summary = pd.DataFrame(
+            {
+                "model": ["style"],
+                "observations": [2],
+                "max_abs_attribution_gap": [0.001],
+            }
+        )
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = save_model_reconciliation_summary(summary, Path(tmpdir))
+            saved = pd.read_csv(path)
+
+        self.assertIsNotNone(path)
+        self.assertEqual(saved.loc[0, "model"], "style")
+        self.assertAlmostEqual(float(saved.loc[0, "max_abs_attribution_gap"]), 0.001)
 
     def test_save_attribution_outputs_uses_semantic_index_labels(self) -> None:
         dates = pd.to_datetime(["2024-01-01"])

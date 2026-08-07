@@ -58,6 +58,14 @@ def build_model_reconciliation_summary(outputs: dict[str, pd.DataFrame]) -> pd.D
     return pd.DataFrame(rows)
 
 
+def save_model_reconciliation_summary(summary: pd.DataFrame, out_dir: Path) -> Path | None:
+    if summary.empty:
+        return None
+    path = out_dir / "model_reconciliation_summary.csv"
+    summary.to_csv(path, index=False)
+    return path
+
+
 def main() -> int:
     args = parse_args()
     config = load_config(args.config)
@@ -84,7 +92,12 @@ def main() -> int:
         style_factors=run["normalized_factors"],
         benchmark_weights=benchmark_weights,
     )
-    paths = save_attribution_outputs(outputs, PROJECT_ROOT / args.out_dir)
+    out_dir = PROJECT_ROOT / args.out_dir
+    paths = save_attribution_outputs(outputs, out_dir)
+    reconciliation = build_model_reconciliation_summary(outputs)
+    reconciliation_path = save_model_reconciliation_summary(reconciliation, out_dir)
+    if reconciliation_path is not None:
+        paths["model_reconciliation_summary"] = reconciliation_path
     print("Attribution complete.")
     print(f"Benchmark weights: {benchmark_source}")
     for name, path in paths.items():
@@ -102,7 +115,6 @@ def main() -> int:
     if "relative_style_summary" in outputs:
         print("\nRelative style attribution summary:")
         print(outputs["relative_style_summary"].to_string())
-    reconciliation = build_model_reconciliation_summary(outputs)
     if not reconciliation.empty:
         print("\nModel attribution reconciliation:")
         print(reconciliation.to_string(index=False))
